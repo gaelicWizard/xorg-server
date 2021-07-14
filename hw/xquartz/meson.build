@@ -58,6 +58,7 @@ srcs_libxquartz = [
     'utf8Support.c',
     '../../mi/miinitext.c',
     '../../mi/miinitext.h',
+	'ShellRunner.m',
 ]
 
 libxquartz_defs = [

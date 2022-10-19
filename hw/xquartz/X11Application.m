@@ -1298,6 +1298,9 @@ X11ApplicationCanEnterRandR(void)
     }
 }
 
+Bool
+StartListeningWithDynamicDisplay(void);
+
 static void
 check_xinitrc(void)
 {
@@ -1406,12 +1409,16 @@ X11ApplicationMain(int argc, char **argv, char **envp)
                                                      object:nil];
         }
 
+        NoListenAll = TRUE; /* disable default socket creation in DIX */
         /*
          * The xpr Quartz mode is statically linked into this server.
          * Initialize all the Quartz functions.
          * Implemented in xprScreen.c
          */
         QuartzModeBundleInit();
+        dispatch_async(dispatch_get_main_queue(), ^{
+            StartListeningWithDynamicDisplay();
+        });
 
         /* Calculate the height of the menubar so we can avoid it. */
         RefreshMenuBarHeight(NO);

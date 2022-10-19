@@ -45,6 +45,7 @@ srcs_libxquartz = [
     'X11AccessibilityWindow.m',
     'X11Application.m',
     'X11Controller.m',
+	'CreateWellKnownSockets.c',
     'applewm.c',
     'darwin.c',
     'darwinEvents.c',

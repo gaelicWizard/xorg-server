@@ -824,6 +824,9 @@ X11ApplicationSetWindowMenu(int nitems, const char **items,
     }
 }
 
+Bool
+StartListeningWithDynamicDisplay(void);
+
 void
 X11ApplicationSetWindowMenuCheck(int idx)
 {
@@ -985,12 +988,16 @@ X11ApplicationMain(int argc, char **argv, char **envp)
                                                      object:nil];
         }
 
+        NoListenAll = TRUE; /* disable default socket creation in DIX */
         /*
          * The xpr Quartz mode is statically linked into this server.
          * Initialize all the Quartz functions.
 		 * Implemented in xprScreen.c
          */
         QuartzModeBundleInit();
+        dispatch_async(dispatch_get_main_queue(), ^{
+            StartListeningWithDynamicDisplay();
+        });
 
         /* Calculate the height of the menubar so we can avoid it. */
         [X11App.controller refreshMenuBarHeight:NO];

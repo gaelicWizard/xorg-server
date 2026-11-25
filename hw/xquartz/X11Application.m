@@ -1031,6 +1031,9 @@ force_quit_title(NSString *title)
                        AppleWMCopyToPasteboard);
 }
 
+/* By directly referencing X11Controller from X11Application, we avoid ensure the compiler doesn't think X11Controller is dead code. */
+@dynamic delegate; 
+
 @end
 
 void

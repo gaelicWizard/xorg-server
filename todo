@@ -1,0 +1,7 @@
+There is a lot more work here that we should do. Most of this design was based on needing to continue to support OS X Tiger. We can redesign a LOT of this with GCD and XPC.
+
+We should add a MachService to the LaunchAgent which XQuartz.app would use to trigger startx and receive the DISPLAY socket and argv from /opt/X11/bin/Xquartz trampoline. This would allow either side to start first and both sides would launch with the same codepath. We could possibly even pull the shell init-foo into the startx trampoline and have Xquartz pass its environemnt off to XQuartz.app
+
+If XQuartz was launched without its LaunchAgent, we'd still need to kick off startx from the app.
+
+If /opt/X11/bin/Xquartz is launched directly, it could register an adhoc MachService and pass the service name to the launched XQuartz.app.

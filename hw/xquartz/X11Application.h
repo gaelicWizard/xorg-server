@@ -37,6 +37,7 @@
 
 #if __OBJC__
 
+#include "sanitizedCocoa.h"
 #import "X11Controller.h"
 
 @class X11AccessibilityWindow;

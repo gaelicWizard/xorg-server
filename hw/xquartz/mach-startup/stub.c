@@ -197,20 +197,20 @@ report_display_fd(int argc, char *argv[], int launch_display_sock)
                         if(write(fd_from_xinit, socket_path, len) <=0){
                             asl_log(aslc, NULL, ASL_LEVEL_ERR, "Xquartz: couldn't write socket path to -displayfd %d: %d", fd_from_xinit, (int)launch_display_sock);
                         } else {
-                            asl_log(aslc, NULL, ASL_LEVEL_ERR, "Xquartz: wrote socket path to -displayfd %d (%d): %s", fd_from_xinit, launch_display_sock, socket_path);
+                            asl_log(aslc, NULL, ASL_LEVEL_DEBUG, "Xquartz: wrote socket path to -displayfd %d (%d): %s", fd_from_xinit, launch_display_sock, socket_path);
                         }
                     } else {
                         asl_log(aslc, NULL, ASL_LEVEL_ERR, "Xquartz: couldn't get the path to the socket (%d)", (int)launch_display_sock);
                     }
                 } else {
                     /* We didn't get the socket from launchd, or didn't get the path from getsockname() */
-                    asl_log(aslc, NULL, ASL_LEVEL_ERR, "Xquartz: didn't get socket from launchd and/or getsockname: %d", (int)launch_display_sock);
+                    asl_log(aslc, NULL, ASL_LEVEL_WARNING, "Xquartz: didn't get socket from launchd and/or getsockname: %d", (int)launch_display_sock);
 
                 /* TODO: FIXME: add a thing to ask X11.app for it's display number once it creates /tmp/.X11-unix/X$ socket */
                 }
                 close(fd_from_xinit);
             } else {
-                asl_log(aslc, NULL, ASL_LEVEL_ERR, "Xquartz: %s;", argv[i]);
+                asl_log(aslc, NULL, ASL_LEVEL_DEBUG, "Xquartz: %s;", argv[i]);
             }
         }
     } else {

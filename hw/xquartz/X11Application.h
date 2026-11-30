@@ -106,7 +106,7 @@ Bool
 X11ApplicationCanEnterRandR(void);
 
 int
-X11ApplicationMain(int argc, char **argv, char **envp) NS_NO_RETURN;
+X11ApplicationMain(int argc, char **argv, char **envp);
 
 extern Bool XQuartzScrollInDeviceDirection;
 

@@ -117,7 +117,6 @@
 
 #endif /* __OBJC__ */
 
-//_X_NORETURN
 int
 X11ControllerMain(int argc, char **argv, char **envp);
 

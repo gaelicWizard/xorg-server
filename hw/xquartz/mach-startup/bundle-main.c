@@ -724,7 +724,7 @@ main(int argc, char **argv, char **envp)
         DISPATCH_SOURCE_TYPE_MACH_RECV,
         mp,
         0,
-        dispatch_get_main_queue()
+        dispatch_get_global_queue(QOS_CLASS_BACKGROUND, 0)
     );
     dispatch_source_set_event_handler(start_x11_server, ^{
             // Reads one message from service_port, calls mach_startup_server, and sends the reply

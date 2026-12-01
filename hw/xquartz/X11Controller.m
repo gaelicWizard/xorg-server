@@ -58,6 +58,13 @@
 extern aslclient aslc;
 extern char *bundle_id_prefix;
 
+static void *xpbproxy_x_thread(void *args);
+static void check_xinitrc(void);
+
+// pbproxy/pbproxy.h
+extern int
+xpbproxy_run(void);
+
 @interface X11Controller ()
 #ifdef XQUARTZ_SPARKLE
 @property (nonatomic, readwrite, strong) NSMenuItem *check_for_updates_item; // Programmatically enabled
@@ -937,3 +944,55 @@ extern char *bundle_id_prefix;
 }
 
 @end
+
+static void *
+xpbproxy_x_thread(void *args)
+{
+    xpbproxy_run();
+
+    ErrorF("xpbproxy thread is terminating unexpectedly.\n");
+    return NULL;
+}
+
+static void
+check_xinitrc(void)
+{
+    char *tem, buf[1024];
+    NSString *msg;
+    NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
+
+    if ([defaults boolForKey:XQuartzPrefKeyDoneXinitCheck])
+        return;
+
+    tem = getenv("HOME");
+	if (tem == NULL)
+		return;
+
+    snprintf(buf, sizeof(buf), "%s/.xinitrc", tem);
+	if (access(buf, F_OK) == 0){
+        msg =
+            NSLocalizedString(
+                @"You have an existing ~/.xinitrc file.\n\n\
+                                 Windows displayed by X11 applications may not have titlebars, or may look \
+                                 different to windows displayed by native applications.\n\n\
+                                 Would you like to move aside the existing file and use the standard X11 \
+                                 environment the next time you start X11?"                                                                                                                                                                                                                                                                                                                                                                  ,
+                @"Startup xinitrc dialog");
+
+        if (NSAlertDefaultReturn ==
+            NSRunAlertPanel(nil, @"%@", NSLocalizedString(@"Yes", @""),
+                            NSLocalizedString(@"No", @""), nil, msg)) {
+            char buf2[1024];
+            int i = -1;
+
+            snprintf(buf2, sizeof(buf2), "%s.old", buf);
+
+            for (i = 1; access(buf2, F_OK) == 0; i++)
+                snprintf(buf2, sizeof(buf2), "%s.old.%d", buf, i);
+
+            rename(buf, buf2);
+        }
+	}
+
+    [defaults setBool:YES forKey:XQuartzPrefKeyDoneXinitCheck];
+}

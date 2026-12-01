@@ -37,6 +37,7 @@
 #import "X11Controller.h"
 #import "X11Application.h"
 #import "NSUserDefaults+XQuartzDefaults.h"
+#import "bundle-util.h"
 
 #include "opaque.h"
 #include "darwin.h"

@@ -47,6 +47,7 @@
 #include <signal.h>
 #include <pwd.h>
 #include <spawn.h>
+#include <pthread.h>
 
 #include <dispatch/dispatch.h>
 
@@ -426,13 +427,13 @@ do_start_x11_server(mach_port_t port, string_array_t argv,
     });
 
     kern_return_t *x11_result = NULL, ret;
-    if(!pthread_join(tid,&x11result)){
+    if(!pthread_join(x11_thread,&x11_result)){
         ErrorF("Unable to join x11_thread.");
         ret = KERN_FAILURE;
     }
     if(x11_result != NULL){
         ret = *x11_result;
-        free(x11_result)
+        free(x11_result);
     }
     
     return ret;

@@ -903,6 +903,15 @@ extern char *bundle_id_prefix;
 
     self.finished_launching = YES;
 
+    /* check_xinitrc() must be done after QuartzInitServer because it can result in
+     * an mieqEnqueue() - <rdar://problem/6300249>
+     */
+    check_xinitrc();
+
+    /* start the pbproxy thread */
+    create_thread(xpbproxy_x_thread, NULL);
+
+    /* launch any apps that were queued before the x11 thread started */
     for (node = self.pending_apps; node != NULL; node = node->next) {
         NSString *filename = node->data;
         [self launch_client:filename];

@@ -1336,18 +1336,6 @@ X11ApplicationMain(int argc, char **argv, char **envp)
             ErrorF("X11ApplicationMain: Could not build a valid keymap.\n");
         }
 
-        /* Tell the server thread that it can proceed */
-        /* this starts the X11 Server thread */
-        /* implemented in quartzStartup.c */
-        QuartzInitServer(argc, argv, envp);
-
-        /* This must be done after QuartzInitServer because it can result in
-         * an mieqEnqueue() - <rdar://problem/6300249>
-         */
-        check_xinitrc();
-
-        create_thread(xpbproxy_x_thread, NULL);
-
 #if XQUARTZ_SPARKLE
         [[X11App controller] setup_sparkle];
         [[SUUpdater sharedUpdater] resetUpdateCycle];

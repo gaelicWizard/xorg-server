@@ -61,6 +61,7 @@
 #include "mach_startup.h"
 #include "mach_startupServer.h"
 #import "ShellRunner.h"
+#import "X11Application.h"
 
 #include <asl.h>
 
@@ -108,8 +109,8 @@ static char *server_bootstrap_name = NULL;
 #define DEBUG 1
 
 /* This is in quartzStartup.c */
-int
-server_main(int argc, char **argv, char **envp);
+pthread_t
+QuartzInitServer(int argc, char **argv, char **envp);
 
 static char *
 command_from_prefs(const char *key, const char *default_value);
@@ -167,6 +168,14 @@ checkin_or_register(char *bname)
 
     return mp;
 }
+
+typedef boolean_t (*dispatch_mig_callback_t)(mach_msg_header_t *message, mach_msg_header_t *reply);
+
+extern mach_msg_return_t dispatch_mig_server(
+    dispatch_source_t ds,
+    size_t maxmsgsz,
+    dispatch_mig_callback_t callback
+);
 
 /*** $DISPLAY handoff ***/
 static int
@@ -410,11 +419,24 @@ do_start_x11_server(mach_port_t port, string_array_t argv,
     }
     _envp[envpCnt] = NULL;
 
-    /* in quartzStartup.c */
-    if (server_main(argvCnt, _argv, _envp) == 0)
-        return KERN_SUCCESS;
-    else
-        return KERN_FAILURE;
+    __block pthread_t x11_thread;
+    dispatch_sync(dispatch_get_main_queue(), ^{
+        /* Start the X11 Server thread */
+        /* implemented in quartzStartup.c */
+        x11_thread = QuartzInitServer(argvCnt, _argv, _envp);
+    });
+
+    kern_return_t *x11_result = NULL, ret;
+    if(!pthread_join(tid,&x11result)){
+        ErrorF("Unable to join x11_thread.");
+        ret = KERN_FAILURE;
+    }
+    if(x11_result != NULL){
+        ret = *x11_result;
+        free(x11_result)
+    }
+    
+    return ret;
 }
 
 static int
@@ -698,21 +720,21 @@ main(int argc, char **argv, char **envp)
     }
 
     /* Main event loop */
-    dispatch_source_t startup_server = dispatch_source_create(
+    dispatch_source_t start_x11_server = dispatch_source_create(
         DISPATCH_SOURCE_TYPE_MACH_RECV,
         mp,
         0,
         dispatch_get_main_queue()
     );
-    dispatch_source_set_event_handler(startup_server, ^{
-            // Reads one message from service_port, calls my_service_server, and sends the reply
-            dispatch_mig_server(startup_server, mxmsgsz, mach_startup_server);
+    dispatch_source_set_event_handler(start_x11_server, ^{
+            // Reads one message from service_port, calls mach_startup_server, and sends the reply
+            dispatch_mig_server(start_x11_server, mxmsgsz, mach_startup_server);
         });
 
     ErrorF("Waiting for startup parameters via Mach IPC.\n");
-    dispatch_resume(source);
+    dispatch_resume(start_x11_server);
 
-    return EXIT_SUCCESS;
+    return X11ApplicationMain(argc, argv, envp);
 }
 
 extern char **environ;

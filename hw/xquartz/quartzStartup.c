@@ -91,9 +91,17 @@ create_thread(void *func, void *arg)
 
 /* Starts the X11 Server thread. */
 /* called from X11ApplicationMain() */
-void
+pthread_t
 QuartzInitServer(int argc, char **argv, char **envp)
 {
+    // Make a pipe to pass events to X11 thread
+    int fd[2];
+    assert(pipe(fd) == 0);
+    darwinEventReadFD = fd[0];
+    darwinEventWriteFD = fd[1];
+    fcntl(darwinEventReadFD, F_SETFL, O_NONBLOCK);
+
+    pthread_t tid;
     struct arg *args = (struct arg *)malloc(sizeof(struct arg));
     if (!args)
         FatalError("Could not allocate memory.\n");
@@ -102,7 +110,7 @@ QuartzInitServer(int argc, char **argv, char **envp)
     args->argv = argv;
     args->envp = envp;
 
-    if (!create_thread(server_thread, args)) {
+    if (!(tid = create_thread(server_thread, args))) {
         FatalError("can't create secondary thread\n");
     }
 
@@ -114,25 +122,6 @@ QuartzInitServer(int argc, char **argv, char **envp)
     sigaddset(&set, SIGBUS);
 #endif
     pthread_sigmask(SIG_BLOCK, &set, NULL);
-}
 
-/* called from bundle-main.c */
-int
-server_main(int argc, char **argv, char **envp)
-{
-    int fd[2];
-
-    /* Unset CFProcessPath, so our children don't inherit this kludge we need
-     * to load our nib.  If an xterm gets this set, then it fails to
-     * 'open hi.txt' properly.
-     */
-    unsetenv("CFProcessPath");
-
-    // Make a pipe to pass events
-    assert(pipe(fd) == 0);
-    darwinEventReadFD = fd[0];
-    darwinEventWriteFD = fd[1];
-    fcntl(darwinEventReadFD, F_SETFL, O_NONBLOCK);
-
-    return X11ApplicationMain(argc, argv, envp);
+    return tid;
 }

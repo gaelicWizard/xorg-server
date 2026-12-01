@@ -87,7 +87,9 @@ xpbproxy_run(void)
             if (!xpbproxy_dpy && display) {
                 char _display[32];
                 snprintf(_display, sizeof(_display), ":%s", display);
+#ifdef STANDALONE_XPBPROXY
                 setenv("DISPLAY", _display, TRUE);
+#endif
 
                 xpbproxy_dpy = XOpenDisplay(_display);
             }

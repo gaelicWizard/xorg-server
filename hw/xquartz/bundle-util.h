@@ -1,11 +1,11 @@
 #import <Foundation/NSThread.h>
 
 static inline void
-create_thread(void *(*func)(void *), void *arg)
+create_thread(void *(*func)())
 {
     NSThread *thread = [[NSThread alloc] initWithBlock:^{
         if (func) {
-            func(arg);
+            func();
         }
     }];
 

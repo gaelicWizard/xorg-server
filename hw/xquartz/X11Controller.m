@@ -58,7 +58,6 @@
 extern aslclient aslc;
 extern char *bundle_id_prefix;
 
-static void *xpbproxy_x_thread(void *args);
 static void check_xinitrc(void);
 
 // pbproxy/pbproxy.h
@@ -917,7 +916,7 @@ xpbproxy_run(void);
     check_xinitrc();
 
     /* start the pbproxy thread */
-    create_thread(xpbproxy_x_thread, NULL);
+    create_thread(xpbproxy_run);
 
     /* launch any apps that were queued before the x11 thread started */
     for (node = self.pending_apps; node != NULL; node = node->next) {
@@ -944,15 +943,6 @@ xpbproxy_run(void);
 }
 
 @end
-
-static void *
-xpbproxy_x_thread(void *args)
-{
-    xpbproxy_run();
-
-    ErrorF("xpbproxy thread is terminating unexpectedly.\n");
-    return NULL;
-}
 
 static void
 check_xinitrc(void)

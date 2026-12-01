@@ -698,12 +698,19 @@ main(int argc, char **argv, char **envp)
     }
 
     /* Main event loop */
+    dispatch_source_t startup_server = dispatch_source_create(
+        DISPATCH_SOURCE_TYPE_MACH_RECV,
+        mp,
+        0,
+        dispatch_get_main_queue()
+    );
+    dispatch_source_set_event_handler(startup_server, ^{
+            // Reads one message from service_port, calls my_service_server, and sends the reply
+            dispatch_mig_server(startup_server, mxmsgsz, mach_startup_server);
+        });
+
     ErrorF("Waiting for startup parameters via Mach IPC.\n");
-    kr = mach_msg_server(mach_startup_server, mxmsgsz, mp, 0);
-    if (kr != KERN_SUCCESS) {
-        ErrorF("%s.X11(mp): %s\n", BUNDLE_ID_PREFIX, mach_error_string(kr));
-        return EXIT_FAILURE;
-    }
+    dispatch_resume(source);
 
     return EXIT_SUCCESS;
 }

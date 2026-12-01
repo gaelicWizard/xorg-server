@@ -1209,12 +1209,11 @@ check_xinitrc(void)
         return;
 
     tem = getenv("HOME");
-    if (tem == NULL) goto done;
+	if (tem == NULL)
+		return;
 
     snprintf(buf, sizeof(buf), "%s/.xinitrc", tem);
-    if (access(buf, F_OK) != 0)
-        goto done;
-
+	if (access(buf, F_OK) == 0){
     msg =
         NSLocalizedString(
             @"You have an existing ~/.xinitrc file.\n\n\
@@ -1237,8 +1236,7 @@ check_xinitrc(void)
 
         rename(buf, buf2);
     }
-
-done:
+	}
     [defaults setBool:YES forKey:XQuartzPrefKeyDoneXinitCheck];
 }
 

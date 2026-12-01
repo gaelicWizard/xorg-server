@@ -61,7 +61,6 @@ extern char *bundle_id_prefix;
 extern Bool noTestExtensions;
 extern Bool noRenderExtension;
 
-static void *xpbproxy_x_thread(void *args);
 static void check_xinitrc(void);
 
 // pbproxy/pbproxy.h
@@ -938,7 +937,7 @@ xpbproxy_run(void);
     check_xinitrc();
 
     /* start the pbproxy thread */
-    create_thread(xpbproxy_x_thread, NULL);
+    create_thread((void (*)(void))xpbproxy_run);
 
     /* launch any apps that were queued before the x11 thread started */
 	for (NSString *filename in self.pending_apps)
@@ -1347,15 +1346,6 @@ force_quit_title(NSString *title)
 }
 
 @end
-
-static void *
-xpbproxy_x_thread(void *args)
-{
-    xpbproxy_run();
-
-    ErrorF("xpbproxy thread is terminating unexpectedly.\n");
-    return NULL;
-}
 
 static void
 check_xinitrc(void)

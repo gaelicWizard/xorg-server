@@ -3,6 +3,8 @@
 #include <pwd.h>
 #include <unistd.h>
 
+#define DEFAULT_SHELL  "/bin/sh"
+
 static NSString *GetUserLoginShell(void) {
     const char *envShell = getenv("SHELL");
     if (envShell != NULL && envShell[0] != '\0' && access(envShell, X_OK) == 0) {
@@ -14,10 +16,10 @@ static NSString *GetUserLoginShell(void) {
         return [NSString stringWithUTF8String:pw->pw_shell];
     }
 
-    const char *prefsShell = command_from_prefs("login_shell", DEFAULT_SHELL);
+    /*const char *prefsShell = command_from_prefs("login_shell", DEFAULT_SHELL);
     if (prefsShell != NULL && prefsShell[0] != '\0' && access(prefsShell, X_OK) == 0) {
         return [NSString stringWithUTF8String:prefsShell];
-    }
+    } /**/
 
     return @"/bin/sh";
 }

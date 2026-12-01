@@ -85,7 +85,6 @@ extern Bool noCompositeExtension;
 
 #define DEFAULT_CLIENT X11BINDIR "/xterm"
 #define DEFAULT_STARTX X11BINDIR "/startx -- " X11BINDIR "/Xquartz"
-#define DEFAULT_SHELL  "/bin/sh"
 
 #define _STRINGIZE(s) #s
 #define STRINGIZE(s) _STRINGIZE(s)

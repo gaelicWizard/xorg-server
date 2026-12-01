@@ -916,7 +916,7 @@ xpbproxy_run(void);
     check_xinitrc();
 
     /* start the pbproxy thread */
-    create_thread(xpbproxy_run);
+    create_thread((void (*)(void))xpbproxy_run);
 
     /* launch any apps that were queued before the x11 thread started */
     for (node = self.pending_apps; node != NULL; node = node->next) {

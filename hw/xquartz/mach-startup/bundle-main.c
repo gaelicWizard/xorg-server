@@ -60,6 +60,7 @@
 #include <servers/bootstrap.h>
 #include "mach_startup.h"
 #include "mach_startupServer.h"
+#import "ShellRunner.h"
 
 #include <asl.h>
 
@@ -110,12 +111,8 @@ static char *server_bootstrap_name = NULL;
 int
 server_main(int argc, char **argv, char **envp);
 
-static int
-execute(const char *command);
 static char *
 command_from_prefs(const char *key, const char *default_value);
-static int
-runWithShell(const char *command);
 
 static char *pref_app_to_run;
 static char *pref_login_shell;
@@ -474,6 +471,7 @@ startup_trigger(int argc, char **argv, char **envp)
         exit(EXIT_SUCCESS);
     }
 
+    pid_t runner;
     /* If we have a process serial number and it's our only arg, act as if
      * the user double clicked the app bundle: launch app_to_run if possible
      */
@@ -484,7 +482,7 @@ startup_trigger(int argc, char **argv, char **envp)
             /* Could open the display, start the launcher */
             XCloseDisplay(display);
 
-            return execute(pref_app_to_run);
+            return run_in_login_shell(pref_app_to_run, &runner);
         }
     }
 
@@ -500,7 +498,7 @@ startup_trigger(int argc, char **argv, char **envp)
             "X11.app: Could not connect to server (DISPLAY is not set).  Starting X server.\n");
     }
     // TODO: submit an anonymous job to launchd so startx runs just like if the plist did
-    return execute(pref_startx_script);
+    return run_in_login_shell(pref_startx_script, &runner);
 }
 
 /** Setup the environment we want our child processes to inherit */
@@ -685,70 +683,17 @@ main(int argc, char **argv, char **envp)
         return EXIT_FAILURE;
     }
 
-    /* Check if we need to do something other than listen, and make another
-     * thread handle it.
-     */
     if (!listenOnly) {
-        pid_t child1;
-
         pref_app_to_run = command_from_prefs("app_to_run", DEFAULT_CLIENT);
         assert(pref_app_to_run);
-
-        pref_login_shell = getenv("SHELL");
-
-        if (! pref_login_shell){
-            pref_login_shell = command_from_prefs("login_shell", DEFAULT_SHELL);
-            dispatch_async(dispatch_get_main_queue(), ^{
-                    free(pref_login_shell);
-                });
-        }
-
-        if(! pref_login_shell){
-            struct passwd *pw = malloc(sizeof(struct passwd));
-            char *buffer = malloc(sizeof(char) * 1024);
-            getpwuid_r(getuid(), pw, buffer, sizeof(buffer), &pw);
-    
-            if (pw != NULL && pw->pw_shell != NULL) {
-                pref_login_shell = pw->pw_shell;
-            }
-        }
-
-        assert(pref_login_shell);
 
         pref_startx_script = command_from_prefs("startx_script",
                                                 DEFAULT_STARTX);
         assert(pref_startx_script);
 
-        /* Do the fork-twice trick to avoid having to reap zombies */
-        child1 = fork();
-        switch (child1) {
-        case -1:                                    /* error */
-            FatalError("fork() failed: %s\n", strerror(errno));
-
-        case 0:                                     /* child1 */
-                int max_files;
-                /* close all open files except for standard streams */
-                max_files = sysconf(_SC_OPEN_MAX);
-                for (i = 3; i < max_files; i++)
-                    close(i);
-
-                /* ensure stdin is on /dev/null */
-                close(0);
-                open("/dev/null", O_RDONLY);
-
-                return startup_trigger(argc, argv, envp);
-            break;
-
-        default:                                    /* parent */
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT,
-                                             0), ^ {
-            int status;
-            waitpid(child1, &status, 0);
-                   });
-        }
+        startup_trigger(argc, argv, envp);
 
         free(pref_app_to_run);
-        //free(pref_login_shell);
         free(pref_startx_script);
     }
 
@@ -763,47 +708,7 @@ main(int argc, char **argv, char **envp)
     return EXIT_SUCCESS;
 }
 
-static int
-execute(const char *command)
-{
-	if ( runWithShell(command) == 0 )
-		_exit(0);
-
-    perror("X11.app: Couldn't exec.");
-    return 1;
-}
-
 extern char **environ;
-
-static int
-runWithShell(const char *command)
-{
-    const char *newargv[6];
-    const char **p;
-    pid_t pid;
-    int status;
-
-    newargv[0] = "/usr/bin/login";
-    newargv[1] = "-pfq";
-    newargv[2] = pref_login_shell;
-    newargv[3] = "-c";
-    newargv[4] = command;
-    newargv[5] = NULL;
-
-    ErrorF("X11.app: Launching %s:\n", command);
-    for (p = newargv; *p; p++) {
-        ErrorF("\targv[%ld] = %s\n", (long int)(p - newargv), *p);
-    }
-
-	status = posix_spawn(&pid, newargv[0], NULL, NULL, (char *const *)newargv, environ);
-	if ( status == 0 )
-		dispatch_async(
-			dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-				waitpid(pid, NULL, 0);
-					});
-
-	return status;
-}
 
 static char *
 command_from_prefs(const char *key, const char *default_value)

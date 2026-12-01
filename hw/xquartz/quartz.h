@@ -146,7 +146,7 @@ void
 QuartzInitOutput(int argc, char **argv);
 void
 QuartzInitInput(int argc, char **argv);
-void
+pthread_t
 QuartzInitServer(int argc, char **argv, char **envp);
 void
 QuartzGiveUp(void);

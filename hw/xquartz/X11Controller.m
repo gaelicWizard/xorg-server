@@ -924,7 +924,16 @@ extern Bool noRenderExtension;
 {
     self.finished_launching = YES;
 
-    for (NSString *filename in self.pending_apps)
+    /* check_xinitrc() must be done after QuartzInitServer because it can result in
+     * an mieqEnqueue() - <rdar://problem/6300249>
+     */
+    check_xinitrc();
+
+    /* start the pbproxy thread */
+    create_thread(xpbproxy_x_thread, NULL);
+
+    /* launch any apps that were queued before the x11 thread started */
+	for (NSString *filename in self.pending_apps)
         [self launch_client:filename];
 
     self.pending_apps = nil;

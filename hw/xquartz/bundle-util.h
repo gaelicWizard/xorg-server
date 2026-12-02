@@ -15,7 +15,7 @@ create_thread(void (*func)(void))
 }
 
 static pthread_t
-create_interactive_thread_with_arg(void (*func)(void*), void *arg)
+create_interactive_thread_with_arg(void * _Nullable (* _Nonnull func)(void * _Nullable), void *arg)
 {
     pthread_attr_t attr;
     pthread_t tid;

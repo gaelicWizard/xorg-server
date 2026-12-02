@@ -115,9 +115,6 @@ QuartzInitServer(int argc, char **argv, char **envp);
 static char *
 command_from_prefs(const char *key, const char *default_value);
 
-static char *pref_app_to_run;
-static char *pref_login_shell;
-static char *pref_startx_script;
 
 
 /*** Mach-O IPC Stuffs ***/
@@ -428,6 +425,7 @@ do_start_x11_server(mach_port_t port, string_array_t argv,
 
     kern_return_t *x11_result = NULL, ret;
     if(!pthread_join(x11_thread,&x11_result)){
+        sleep(200000);
         ErrorF("Unable to join x11_thread.");
         ret = KERN_FAILURE;
     }
@@ -493,6 +491,17 @@ startup_trigger(int argc, char **argv, char **envp)
         exit(EXIT_SUCCESS);
     }
 
+    char *pref_app_to_run;
+    char *pref_login_shell;
+    char *pref_startx_script;
+    
+    pref_app_to_run = command_from_prefs("app_to_run", DEFAULT_CLIENT);
+    assert(pref_app_to_run);
+
+    pref_startx_script = command_from_prefs("startx_script", DEFAULT_STARTX);
+    assert(pref_startx_script);
+
+    int ret = 0;
     pid_t runner;
     /* If we have a process serial number and it's our only arg, act as if
      * the user double clicked the app bundle: launch app_to_run if possible
@@ -504,7 +513,7 @@ startup_trigger(int argc, char **argv, char **envp)
             /* Could open the display, start the launcher */
             XCloseDisplay(display);
 
-            return run_in_login_shell(pref_app_to_run, &runner);
+            ret = run_in_login_shell(pref_app_to_run, &runner);
         }
     }
 
@@ -520,7 +529,12 @@ startup_trigger(int argc, char **argv, char **envp)
             "X11.app: Could not connect to server (DISPLAY is not set).  Starting X server.\n");
     }
     // TODO: submit an anonymous job to launchd so startx runs just like if the plist did
-    return run_in_login_shell(pref_startx_script, &runner);
+    ret = run_in_login_shell(pref_startx_script, &runner);
+
+    free(pref_app_to_run);
+    free(pref_startx_script);
+
+    return ret;
 }
 
 /** Setup the environment we want our child processes to inherit */
@@ -705,34 +719,25 @@ main(int argc, char **argv, char **envp)
         return EXIT_FAILURE;
     }
 
-    if (!listenOnly) {
-        pref_app_to_run = command_from_prefs("app_to_run", DEFAULT_CLIENT);
-        assert(pref_app_to_run);
-
-        pref_startx_script = command_from_prefs("startx_script",
-                                                DEFAULT_STARTX);
-        assert(pref_startx_script);
-
-        startup_trigger(argc, argv, envp);
-
-        free(pref_app_to_run);
-        free(pref_startx_script);
-    }
+    if (!listenOnly)
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_BACKGROUND, 0), ^{
+            startup_trigger(argc, argv, envp); 
+        });
 
     /* Main event loop */
-    dispatch_source_t start_x11_server = dispatch_source_create(
+    dispatch_source_t incoming_mig = dispatch_source_create(
         DISPATCH_SOURCE_TYPE_MACH_RECV,
         mp,
         0,
         dispatch_get_global_queue(QOS_CLASS_BACKGROUND, 0)
     );
-    dispatch_source_set_event_handler(start_x11_server, ^{
+    dispatch_source_set_event_handler(incoming_mig, ^{
             // Reads one message from service_port, calls mach_startup_server, and sends the reply
-            dispatch_mig_server(start_x11_server, mxmsgsz, mach_startup_server);
+            dispatch_mig_server(incoming_mig, mxmsgsz, mach_startup_server);
         });
 
     ErrorF("Waiting for startup parameters via Mach IPC.\n");
-    dispatch_resume(start_x11_server);
+    dispatch_resume(incoming_mig);
 
     return X11ApplicationMain(argc, argv, envp);
 }

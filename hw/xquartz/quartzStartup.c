@@ -61,6 +61,7 @@ _X_NORETURN
 static void
 server_thread(void *arg)
 {
+    pthread_setname_np(BUNDLE_ID_PREFIX ".X11.dix");
 	struct arg args = *((struct arg *)arg);
 	int *result = malloc(sizeof(int));
 

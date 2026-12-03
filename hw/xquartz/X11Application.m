@@ -1251,6 +1251,7 @@ X11ApplicationMain(int argc, char **argv, char **envp)
             aquaMenuBarHeight = NSHeight(primaryScreen.frame) - NSMaxY(primaryScreen.visibleFrame);
         }
 
+        /* TODO: FIXME: this eventTranslationQueue is what gates sendEvent: to post to X, so it should not be initialized until DIX is. */
         eventTranslationQueue = dispatch_queue_create(BUNDLE_ID_PREFIX ".X11.NSEventsToX11EventsQueue", NULL);
         assert(eventTranslationQueue != NULL);
 

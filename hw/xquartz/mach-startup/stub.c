@@ -277,9 +277,10 @@ main(int argc, char **argv, char **envp)
                 server_bootstrap_name);
         set_x11_path();
 
-        char *listenOnlyArg = "--listenonly";
-        CFStringRef silentLaunchArg = CFStringCreateWithCString(NULL, listenOnlyArg, kCFStringEncodingUTF8);
+        CFStringRef urlStr = CFStringCreateWithCString(kCFAllocatorDefault, "Xquartz://listen", kCFStringEncodingUTF8);
+        CFStringRef silentLaunchArg = CFStringCreateWithCString(NULL, "--listenonly", kCFStringEncodingUTF8);
         CFStringRef args[] = { silentLaunchArg };
+        CFArrayRef passUrls = CFArrayCreate(kCFAllocatorDefault, (const void **)&urlStr, 1, &kCFTypeArrayCallBacks);
         CFArrayRef passArgv = CFArrayCreate(NULL, (const void**) args, 1, NULL);
         LSApplicationParameters params = { 0, /* CFIndex version == 0 */
                                            kLSLaunchDefaults, /* LSLaunchFlags flags */

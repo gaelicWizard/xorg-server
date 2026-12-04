@@ -322,6 +322,7 @@ DarwinListenOnOpenFD(int fd)
     pthread_mutex_unlock(&fd_add_lock);
 }
 
+/* TODO: FIXME: this can be made a block that runs in the dixThread, losing this extra thread entirely */
 static void *
 DarwinProcessFDAdditionQueue_thread(void *args)
 {

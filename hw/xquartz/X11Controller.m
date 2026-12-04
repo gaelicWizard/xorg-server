@@ -942,6 +942,10 @@ xpbproxy_run(void);
     return YES;
 }
 
+- (OSX_BOOL)applicationSupportsSecureRestorableState:(NSApplication *)app {
+    return NO;
+}
+
 @end
 
 static void

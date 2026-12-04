@@ -1252,6 +1252,11 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         }
 
         /* TODO: FIXME: this eventTranslationQueue is what gates sendEvent: to post to X, so it should not be initialized until DIX is. */
+        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+            wait_for_mieq_init();
+            eventTranslationQueue = dispatch_queue_create(BUNDLE_ID_PREFIX ".X11.NSEventsToX11EventsQueue", NULL);
+            assert(eventTranslationQueue != NULL);
+        });
 
         /* Set the key layout seed before we start the server */
         last_key_layout = TISCopyCurrentKeyboardLayoutInputSource();
@@ -1277,12 +1282,6 @@ X11ApplicationMain(int argc, char **argv, char **envp)
 }
 
 @implementation X11Application (Private)
-
-- (void)startEventTranslationQueue
-{
-    eventTranslationQueue = dispatch_queue_create(BUNDLE_ID_PREFIX ".X11.NSEventsToX11EventsQueue", NULL);
-    assert(eventTranslationQueue != NULL);
-}
 
 #ifdef NX_DEVICELCMDKEYMASK
 /* This is to workaround a bug in the VNC server where we sometimes see the L

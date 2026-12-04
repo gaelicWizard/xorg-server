@@ -1,11 +1,32 @@
 #import <AppKit/AppKit.h>
+#import <Security/Security.h>
+#import <xpc/xpc.h>
+#import <launch.h>
+#import <servers/bootstrap.h>
+#import <mach/mach.h>
 #import <signal.h>
 #import <stdlib.h>
+#import <unistd.h>
+#import <errno.h>
+
+// Private SPI declaration for extracting audit_token_t from xpc_connection_t
+extern void xpc_connection_get_audit_token(xpc_connection_t connection, audit_token_t *token);
 
 #define kX11AppBundleId   BUNDLE_ID_PREFIX ".X11"
 
 @interface X11Lifecycler : NSObject
 @property (nonatomic, copy) NSString *bundleID;
+@property (nonatomic, copy) NSString *stubIdentifier;
+@property (nonatomic, copy) NSString *activeXPCServiceName;
+@property (nonatomic, assign) BOOL isStandaloneXPC;
+
+@property (nonatomic, copy) NSArray<NSString *> *cliArguments;
+@property (nonatomic, copy) NSDictionary<NSString *, NSString *> *cliEnvironment;
+@property (nonatomic, assign) int displayFD;
+@property (nonatomic, assign) int *launchdFDs;
+@property (nonatomic, assign) size_t launchdFDCount;
+
+@property (nonatomic, strong) xpc_connection_t xpcListener;
 @property (nonatomic, strong) NSRunningApplication *runningApp;
 @property (nonatomic, assign) pid_t appPID;
 @property (nonatomic, assign) BOOL didHandleLaunch;
@@ -17,21 +38,307 @@
 
 @implementation X11Lifecycler
 
-- (instancetype)init {
+- (instancetype)initWithArguments:(NSArray<NSString *> *)args
+                      environment:(NSDictionary<NSString *, NSString *> *)env {
     if (self = [super init]) {
         _shouldKeepRunning = YES;
+        _displayFD = -1;
 
+        _cliArguments = [args copy];
+        _cliEnvironment = [env copy];
+
+        // Resolve bundle ID from environment or fallback macro
         const char *envBundleID = getenv("X11_PREFS_DOMAIN");
         if(envBundleID && envBundleID[0] != '\0')
             _bundleID = [@(envBundleID) copy];
         if(!_bundleID)
             _bundleID = [@kX11AppBundleId copy];
+
+        // Derive URL scheme by stripping the last segment (e.g., "org.example.test" -> "org.example")
+        _baseIdentifier = [[_bundleID stringByDeletingPathExtension] copy];
+
+        // Derive base XPC Mach service name from the resolved bundle ID (e.g., "org.example.test.xpc")
+        _stubIdentifier = [[NSString stringWithFormat:@"%@.stub", _bundleID] copy];
+
+        // Parse "-displayfd X" from CLI arguments
+        for (NSUInteger i = 0; i + 1 < _cliArguments.count; i++) {
+            if ([_cliArguments[i] isEqualToString:@"-displayfd"]) {
+                char *endptr = NULL;
+                const char *valStr = [_cliArguments[i + 1] UTF8String];
+                long fdVal = strtol(valStr, &endptr, 10);
+                if (endptr != valStr && *endptr == '\0' && fdVal >= 0 && fdVal <= INT_MAX) {
+                    _displayFD = (int)fdVal;
+                }
+                break;
+            }
+        }
     }
     return self;
 }
 
+- (void)dealloc {
+    [self closeTrackedFileDescriptors];
+}
+
+- (void)closeTrackedFileDescriptors {
+    if (_launchdFDs) {
+        for (size_t i = 0; i < _launchdFDCount; i++) {
+            if (_launchdFDs[i] >= 0) {
+                close(_launchdFDs[i]);
+                _launchdFDs[i] = -1;
+            }
+        }
+        free(_launchdFDs);
+        _launchdFDs = NULL;
+        _launchdFDCount = 0;
+    }
+    if (_displayFD >= 0) {
+        close(_displayFD);
+        _displayFD = -1;
+    }
+}
+
+#pragma mark - (1) Acquire launchd Sockets (macOS 10.13+)
+
+- (BOOL)acquireLaunchdSockets {
+    int *fds = NULL;
+    size_t count = 0;
+
+    int err = launch_activate_socket(kX11Identifier, &fds, &count);
+    if (err != 0) {
+        if (err == ENOENT || err == ESRCH) {
+            NSLog(@"No launchd socket '%s' active (running outside launchd socket activation).", kX11Identifier);
+            return YES;
+        }
+        NSLog(@"launch_activate_socket('%s') failed: %s (%d)", kX11Identifier, strerror(err), err);
+        return NO;
+    }
+
+    self.launchdFDs = fds;
+    self.launchdFDCount = count;
+    NSLog(@"Acquired %zu socket fd(s) from launchd.", count);
+    return YES;
+}
+
+#pragma mark - (2) Named XPC Service (launchd + PID-Scoped Fallback)
+
+- (BOOL)setupXPCService {
+    const char *baseServiceCStr = [self.stubIdentifier UTF8String];
+    mach_port_t servicePort = MACH_PORT_NULL;
+    kern_return_t kr = bootstrap_check_in(bootstrap_port, baseServiceCStr, &servicePort);
+
+    if (kr == KERN_SUCCESS) {
+        // Release receive right so xpc_connection_create_mach_service can check in cleanly
+        mach_port_mod_refs(mach_task_self(), servicePort, MACH_PORT_RIGHT_RECEIVE, -1);
+
+        xpc_connection_t listener = xpc_connection_create_mach_service(
+            baseServiceCStr,
+            dispatch_get_main_queue(),
+            XPC_CONNECTION_MACH_SERVICE_LISTENER
+        );
+        if (!listener) {
+            NSLog(@"Failed to create launchd Mach service listener for %@", self.stubIdentifier);
+            return NO;
+        }
+
+        self.isStandaloneXPC = NO;
+        self.activeXPCServiceName = self.stubIdentifier;
+        self.xpcListener = listener;
+        NSLog(@"Registered XPC listener via launchd MachService: %@", self.activeXPCServiceName);
+    } else {
+        // Standalone fallback (not launched by launchd):
+        pid_t cliPID = getpid();
+        NSString *pidScopedServiceName = [NSString stringWithFormat:@"%@.%d", self.stubIdentifier, cliPID];
+        NSString *pidScopedURLString = [NSString stringWithFormat:@"Xquartz://listen/%d", cliPID];
+        const char *pidScopedServiceCStr = [pidScopedServiceName UTF8String];
+
+        // Create an anonymous XPC listener and register a PID-suffixed bootstrap name
+        xpc_connection_t anonListener = xpc_connection_create(NULL, dispatch_get_main_queue());
+        if (!anonListener) {
+            NSLog(@"Failed to create anonymous XPC listener");
+            return NO;
+        }
+
+
+        // Extract Mach send right via XPC endpoint serialization into a temporary dictionary
+        xpc_endpoint_t endpoint = xpc_endpoint_create(anonListener);
+        if (!endpoint) {
+            NSLog(@"Failed to create XPC endpoint for anonymous listener");
+            xpc_connection_cancel(anonListener);
+            return NO;
+        }
+
+        #pragma clang diagnostic push
+        #pragma clang diagnostic ignored "-Wdeprecated-declarations"
+        mach_port_t recvPort = MACH_PORT_NULL;
+        mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &recvPort);
+        mach_port_insert_right(mach_task_self(), recvPort, recvPort, MACH_MSG_TYPE_MAKE_SEND);
+        kern_return_t regErr = bootstrap_register(bootstrap_port, pidScopedServiceCStr, recvPort);
+        #pragma clang diagnostic pop
+
+        if (regErr != KERN_SUCCESS) {
+            NSLog(@"Warning: bootstrap_register(%@) returned %d", pidScopedServiceName, regErr);
+        }
+
+        if (recvPort != MACH_PORT_NULL) {
+            mach_port_deallocate(mach_task_self(), recvPort);
+            mach_port_mod_refs(mach_task_self(), recvPort, MACH_PORT_RIGHT_RECEIVE, -1);
+        }
+
+        self.xpcListener = anonListener;
+        self.activeXPCServiceName = pidScopedServiceName;
+        self.isStandaloneXPC = YES;
+        NSLog(@"Started standalone anonymous XPC listener registered as: %@", self.activeXPCServiceName);
+    }
+
+    __weak typeof(self) weakSelf = self;
+    xpc_connection_set_event_handler(self.xpcListener, ^(xpc_object_t peerObj) {
+        if (xpc_get_type(peerObj) == XPC_TYPE_ERROR) {
+            const char *desc = xpc_dictionary_get_string(peerObj, XPC_ERROR_KEY_DESCRIPTION);
+            NSLog(@"XPC listener error: %s", desc ? desc : "unknown");
+            return;
+        }
+
+        if (xpc_get_type(peerObj) == XPC_TYPE_CONNECTION) {
+            [weakSelf handleNewXPCClient:(xpc_connection_t)peerObj];
+        }
+    });
+
+    xpc_connection_resume(self.xpcListener);
+    return YES;
+}
+
+- (void)verifyPeer:(xpc_connection_t)peer {
+    audit_token_t token;
+    xpc_connection_get_audit_token(peer, &token);
+
+    NSData *tokenData = [NSData dataWithBytes:&token length:sizeof(audit_token_t)];
+    NSDictionary *attrs = @{ (__bridge NSString *)kSecGuestAttributeAudit : tokenData };
+
+    SecCodeRef guestCode = NULL;
+    OSStatus status = SecCodeCopyGuestWithAttributes(NULL, (__bridge CFDictionaryRef)attrs, kSecCSDefaultFlags, &guestCode);
+    if (status != errSecSuccess || !guestCode) {
+        NSLog(@"Peer validation warning: unable to obtain SecCodeRef for PID %d (OSStatus %d)",
+              xpc_connection_get_pid(peer), (int)status);
+        return;
+    }
+
+    // Check dynamic code signature validity
+    OSStatus validStatus = SecCodeCheckValidity(guestCode, kSecCSDefaultFlags, NULL);
+    if (validStatus != errSecSuccess) {
+        NSLog(@"Peer validation warning: code signature invalid for PID %d (OSStatus %d)",
+              xpc_connection_get_pid(peer), (int)validStatus);
+    }
+
+    // Check that the peer's signing identifier matches our target bundle ID
+    CFDictionaryRef infoDict = NULL;
+    if (SecCodeCopySigningInformation(guestCode, kSecCSSigningInformation, &infoDict) == errSecSuccess && infoDict) {
+        NSString *peerSigningID = (__bridge NSString *)CFDictionaryGetValue(infoDict, kSecCodeInfoIdentifier);
+        if (!peerSigningID || ![peerSigningID isEqualToString:self.bundleID]) {
+            NSLog(@"Peer validation warning: expected identifier '%@', but connected peer (PID %d) has '%@'",
+                  self.bundleID, xpc_connection_get_pid(peer), peerSigningID ?: @"(none)");
+        }
+        CFRelease(infoDict);
+    }
+
+    CFRelease(guestCode);
+}
+
+- (void)handleNewXPCClient:(xpc_connection_t)peer {
+    // Validate peer on connection, logging warnings only if validation fails
+    [self verifyPeer:peer];
+
+    xpc_connection_set_target_queue(peer, dispatch_get_main_queue());
+
+    __weak typeof(self) weakSelf = self;
+    xpc_connection_set_event_handler(peer, ^(xpc_object_t event) {
+        xpc_type_t type = xpc_get_type(event);
+        if (type == XPC_TYPE_ERROR) {
+            if (event == XPC_ERROR_CONNECTION_INVALID) {
+                NSLog(@"XPC client disconnected.");
+            }
+            return;
+        }
+
+        if (type == XPC_TYPE_DICTIONARY) {
+            [weakSelf handleXPCRequest:event fromPeer:peer];
+        }
+    });
+
+    xpc_connection_resume(peer);
+}
+
+- (void)handleXPCRequest:(xpc_object_t)request fromPeer:(xpc_connection_t)peer {
+    __strong typeof(self) strongSelf = self;
+    if (!strongSelf) return;
+
+    const char *action = xpc_dictionary_get_string(request, "action");
+    if (!action || strcmp(action, "getLaunchContext") != 0) {
+        NSLog(@"Unknown XPC request action: %s", action ? action : "(null)");
+        return;
+    }
+
+    xpc_object_t reply = xpc_dictionary_create_reply(request);
+    if (!reply) {
+        NSLog(@"XPC client sent message without requesting a reply.");
+        return;
+    }
+
+    // (2a) Pack launchd socket file descriptors
+    xpc_object_t fdArray = xpc_array_create(NULL, 0);
+    for (size_t i = 0; i < strongSelf.launchdFDCount; i++) {
+        if (strongSelf.launchdFDs[i] >= 0) {
+            xpc_array_set_fd(fdArray, XPC_ARRAY_APPEND, strongSelf.launchdFDs[i]);
+        }
+    }
+    xpc_dictionary_set_value(reply, "launchdFDs", fdArray);
+
+    // (2b) Pack CLI arguments
+    xpc_object_t argsArray = xpc_array_create(NULL, 0);
+    for (NSString *arg in strongSelf.cliArguments) {
+        xpc_array_set_string(argsArray, XPC_ARRAY_APPEND, [arg UTF8String]);
+    }
+    xpc_dictionary_set_value(reply, "arguments", argsArray);
+
+    // (2b) Pack CLI environment dictionary
+    xpc_object_t envDict = xpc_dictionary_create(NULL, NULL, 0);
+    [strongSelf.cliEnvironment enumerateKeysAndObjectsUsingBlock:^(NSString *key, NSString *val, BOOL *stop) {
+        xpc_dictionary_set_string(envDict, [key UTF8String], [val UTF8String]);
+    }];
+    xpc_dictionary_set_value(reply, "environment", envDict);
+
+    // (2c) Pack -displayfd file descriptor if valid
+    int sentDisplayFD = strongSelf.displayFD;
+    if (sentDisplayFD >= 0) {
+        xpc_dictionary_set_fd(reply, "displayFD", sentDisplayFD);
+    }
+
+    size_t sentLaunchdCount = strongSelf.launchdFDCount;
+    xpc_connection_send_message(peer, reply);
+
+    // Close all file descriptors in this CLI tool immediately after passing to the main GUI app
+    [strongSelf closeTrackedFileDescriptors];
+
+    NSLog(@"Sent launchd FDs (%zu), args, env, and displayFD (%d) to main app; closed local FDs.",
+          sentLaunchdCount, sentDisplayFD);
+}
+
+#pragma mark - App Lifecycle & Signal Management
+
 - (void)start {
     [self setupSignalHandlers];
+
+    if (![self acquireLaunchdSockets]) {
+        self.exitCode = 1;
+        self.shouldKeepRunning = NO;
+        return;
+    }
+
+    if (![self setupXPCService]) {
+        self.exitCode = 1;
+        self.shouldKeepRunning = NO;
+        return;
+    }
 
     NSWorkspace *workspace = [NSWorkspace sharedWorkspace];
     NSURL *appURL = [workspace URLForApplicationWithBundleIdentifier:self.bundleID];
@@ -42,7 +349,19 @@
         return;
     }
 
-    NSURL *targetURL = [NSURL URLWithString:@"Test://listen"];
+    // Build URL using derived scheme (e.g., "org.example://listen" or "org.example://listen/<pid>")
+    NSString *urlString = self.isStandaloneXPC
+        ? [NSString stringWithFormat:@"%@://listen/%d", self.baseIdentifier, getpid()]
+        : [NSString stringWithFormat:@"%@://listen", self.baseIdentifier];
+
+    NSURL *targetURL = [NSURL URLWithString:urlString];
+    if (!targetURL) {
+        NSLog(@"Invalid target URL constructed: %@", urlString);
+        self.exitCode = 1;
+        self.shouldKeepRunning = NO;
+        return;
+    }
+
     NSArray<NSString *> *launchArgs = @[@"--listenOnly"];
 
     if (@available(macOS 10.15, *)) {
@@ -158,11 +477,16 @@ additionalEventParamDescriptor:nil
 }
 
 - (void)cleanupAndExit {
+    if (self.xpcListener) {
+        xpc_connection_cancel(self.xpcListener);
+        self.xpcListener = nil;
+    }
     if (self.runningApp) {
         [self.runningApp removeObserver:self forKeyPath:@"finishedLaunching"];
         [self.runningApp removeObserver:self forKeyPath:@"terminated"];
         self.runningApp = nil;
     }
+    [self closeTrackedFileDescriptors];
     self.shouldKeepRunning = NO;
     CFRunLoopStop(CFRunLoopGetMain());
 }
@@ -171,7 +495,11 @@ additionalEventParamDescriptor:nil
 
 int main(int argc, const char * argv[]) {
     @autoreleasepool {
-        X11Lifecycler *controller = [[X11Lifecycler alloc] init];
+        NSProcessInfo *procInfo = [NSProcessInfo processInfo];
+        X11Lifecycler *controller = [[X11Lifecycler alloc]
+            initWithArguments:procInfo.arguments
+                  environment:procInfo.environment];
+
         [controller start];
 
         while (controller.shouldKeepRunning &&

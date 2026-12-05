@@ -12,10 +12,20 @@
 // Private SPI declaration for extracting audit_token_t from xpc_connection_t
 extern void xpc_connection_get_audit_token(xpc_connection_t connection, audit_token_t *token);
 
+// stub.c
+extern int
+mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int launchd_fd);
+
+
+#ifndef BUNDLE_ID_PREFIX
+#define BUNDLE_ID_PREFIX "org.example"
+#endif
+
 #define kX11AppBundleId   BUNDLE_ID_PREFIX ".X11"
 
 @interface X11Lifecycler : NSObject
 @property (nonatomic, copy) NSString *bundleID;
+@property (nonatomic, copy) NSString *baseIdentifier;
 @property (nonatomic, copy) NSString *stubIdentifier;
 @property (nonatomic, copy) NSString *activeXPCServiceName;
 @property (nonatomic, assign) BOOL isStandaloneXPC;
@@ -52,7 +62,7 @@ extern void xpc_connection_get_audit_token(xpc_connection_t connection, audit_to
         if(envBundleID && envBundleID[0] != '\0')
             _bundleID = [@(envBundleID) copy];
         if(!_bundleID)
-            _bundleID = [@kX11AppBundleId copy];
+            _bundleID = [@(kX11AppBundleId) copy];
 
         // Derive URL scheme by stripping the last segment (e.g., "org.example.test" -> "org.example")
         _baseIdentifier = [[_bundleID stringByDeletingPathExtension] copy];
@@ -103,14 +113,16 @@ extern void xpc_connection_get_audit_token(xpc_connection_t connection, audit_to
 - (BOOL)acquireLaunchdSockets {
     int *fds = NULL;
     size_t count = 0;
+    const char *socketName = [self.bundleID UTF8String];
 
-    int err = launch_activate_socket(kX11Identifier, &fds, &count);
+    /* Get the $DISPLAY FD */
+    int err = launch_activate_socket(socketName, &fds, &count);
     if (err != 0) {
         if (err == ENOENT || err == ESRCH) {
-            NSLog(@"No launchd socket '%s' active (running outside launchd socket activation).", kX11Identifier);
+            NSLog(@"No launchd socket '%s' active (running outside launchd socket activation).", socketName);
             return YES;
         }
-        NSLog(@"launch_activate_socket('%s') failed: %s (%d)", kX11Identifier, strerror(err), err);
+        NSLog(@"launch_activate_socket('%s') failed: %s (%d)", socketName, strerror(err), err);
         return NO;
     }
 
@@ -208,7 +220,7 @@ extern void xpc_connection_get_audit_token(xpc_connection_t connection, audit_to
     return YES;
 }
 
-- (void)verifyPeer:(xpc_connection_t)peer {
+- (BOOL)verifyPeer:(xpc_connection_t)peer {
     audit_token_t token;
     xpc_connection_get_audit_token(peer, &token);
 
@@ -220,7 +232,7 @@ extern void xpc_connection_get_audit_token(xpc_connection_t connection, audit_to
     if (status != errSecSuccess || !guestCode) {
         NSLog(@"Peer validation warning: unable to obtain SecCodeRef for PID %d (OSStatus %d)",
               xpc_connection_get_pid(peer), (int)status);
-        return;
+        return NO;
     }
 
     // Check dynamic code signature validity
@@ -228,6 +240,7 @@ extern void xpc_connection_get_audit_token(xpc_connection_t connection, audit_to
     if (validStatus != errSecSuccess) {
         NSLog(@"Peer validation warning: code signature invalid for PID %d (OSStatus %d)",
               xpc_connection_get_pid(peer), (int)validStatus);
+        return NO;
     }
 
     // Check that the peer's signing identifier matches our target bundle ID
@@ -237,11 +250,15 @@ extern void xpc_connection_get_audit_token(xpc_connection_t connection, audit_to
         if (!peerSigningID || ![peerSigningID isEqualToString:self.bundleID]) {
             NSLog(@"Peer validation warning: expected identifier '%@', but connected peer (PID %d) has '%@'",
                   self.bundleID, xpc_connection_get_pid(peer), peerSigningID ?: @"(none)");
+            CFRelease(infoDict);
+            return NO;
+        } else {
+            CFRelease(infoDict);
         }
-        CFRelease(infoDict);
     }
 
     CFRelease(guestCode);
+    return YES;
 }
 
 - (void)handleNewXPCClient:(xpc_connection_t)peer {
@@ -493,20 +510,25 @@ additionalEventParamDescriptor:nil
 
 @end
 
-int main(int argc, const char * argv[]) {
+int main(const int argc, const char * argv[], const char * envp[]) {
     @autoreleasepool {
         NSProcessInfo *procInfo = [NSProcessInfo processInfo];
-        X11Lifecycler *controller = [[X11Lifecycler alloc]
+        X11Lifecycler *x11 = [[X11Lifecycler alloc]
             initWithArguments:procInfo.arguments
                   environment:procInfo.environment];
 
-        [controller start];
+        //NSApp.delegate = x11;
+        [x11 start];
 
-        while (controller.shouldKeepRunning &&
+        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+            mach_legacy(argc, argv, envp, [[x11 bundleID] UTF8String], [x11 launchdFDs] ? ([x11 launchdFDs])[0] : -1);
+        });
+
+        while (x11.shouldKeepRunning &&
                [[NSRunLoop currentRunLoop] 
                                   runMode:NSDefaultRunLoopMode 
                                beforeDate:[NSDate distantFuture]]);
 
-        return controller.exitCode;
+        return x11.exitCode;
     }
 }

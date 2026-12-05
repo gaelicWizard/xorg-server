@@ -213,7 +213,9 @@ QuartzModeBundleInit(void);
     self.ax_windows_by_id = nil;
     self.ax_main_element = nil;
     self.ax_focused_element = nil;
+#if !__has_feature(objc_arc)
     [super dealloc];
+#endif
 }
 
 - (void) orderFrontStandardAboutPanel: (id) sender

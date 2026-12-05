@@ -219,7 +219,7 @@ report_display_fd(int argc, char *argv[], int launch_display_sock)
 }
 
 int
-main(int argc, char **argv, char **envp)
+mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int launchd_fd)
 {
     int envpc;
     kern_return_t kr;
@@ -227,15 +227,10 @@ main(int argc, char **argv, char **envp)
     string_array_t newenvp;
     string_array_t newargv;
     size_t i;
-    int launchd_fd = -1;
     string_t handoff_socket_filename;
     sig_t handler;
     char *asl_sender;
     char *asl_facility;
-    char *server_bootstrap_name = kX11AppBundleId;
-
-    if (getenv("X11_PREFS_DOMAIN"))
-        server_bootstrap_name = getenv("X11_PREFS_DOMAIN");
 
     asprintf(&asl_sender, "%s.stub", server_bootstrap_name);
     assert(asl_sender);
@@ -249,44 +244,14 @@ main(int argc, char **argv, char **envp)
     free(asl_sender);
     free(asl_facility);
 
-    /* Pass on SIGs to X11.app */
-    signal(SIGINT, signal_handler);
-    signal(SIGTERM, signal_handler);
-
-    /* Get the $DISPLAY FD */
-    launchd_fd = launchd_display_fd();
-    
     /* handle -displayfd */
     report_display_fd(argc, argv, launchd_fd);
 
     kr = bootstrap_look_up(bootstrap_port, server_bootstrap_name, &mp);
     if (kr != KERN_SUCCESS) {
-        pid_t child;
-
         asl_log(aslc, NULL, ASL_LEVEL_WARNING,
                 "Xquartz: Unable to locate waiting server: %s",
                 server_bootstrap_name);
-        set_x11_path();
-
-        CFStringRef urlStr = CFStringCreateWithCString(kCFAllocatorDefault, "Xquartz://listen", kCFStringEncodingUTF8);
-        CFStringRef silentLaunchArg = CFStringCreateWithCString(NULL, "--listenonly", kCFStringEncodingUTF8);
-        CFStringRef args[] = { silentLaunchArg };
-        CFArrayRef passUrls = CFArrayCreate(kCFAllocatorDefault, (const void **)&urlStr, 1, &kCFTypeArrayCallBacks);
-        CFArrayRef passArgv = CFArrayCreate(NULL, (const void**) args, 1, NULL);
-        LSApplicationParameters params = { 0, /* CFIndex version == 0 */
-                                           kLSLaunchDefaults, /* LSLaunchFlags flags */
-                                           &x11_appRef, /* FSRef application */
-                                           NULL, /* void* asyncLaunchRefCon*/
-                                           NULL, /* CFDictionaryRef environment */
-                                           passArgv, /* CFArrayRef arguments */
-                                           NULL /* AppleEvent* initialEvent */
-        };
-
-        OSStatus status = LSOpenApplication(&params, NULL);
-        if (status != noErr) {
-            asl_log(aslc, NULL, ASL_LEVEL_ERR, "Xquartz: Unable to launch: %d", (int)status);
-            return EXIT_FAILURE;
-        }
 
         /* Try connecting for 10 seconds */
         for (i = 0; i < 80; i++) {

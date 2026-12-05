@@ -177,7 +177,9 @@ QuartzModeBundleInit(void);
 - (void) dealloc
 {
     self.controller = nil;
+#if !__has_feature(objc_arc)
     [super dealloc];
+#endif
 }
 
 - (void) orderFrontStandardAboutPanel: (id) sender

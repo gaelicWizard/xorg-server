@@ -74,17 +74,26 @@ x11_bin = executable('X11',
 # Xquartz
 xquartz_deps = [
     dependency('CoreServices', method: 'extraframework'),
+    dependency('Security', method: 'extraframework'),
+    dependency('AppKit', method: 'extraframework'),
+]
+xquartz_link_args = [
+    '-Wl,-Objc',
+	'-fobjc-arc',
+	'-Wl,-sectcreate,__TEXT,__info_plist,stub.plist',
+	'-Wl,-sectcreate,__TEXT,__launchd_plist,stub.plist',
 ]
 
 xquartz = executable('Xquartz',
     [
      'stub.c',
+	 'stub.m',
      'launchd_fd.c',
      mach_startup[3], # mach_startupUser.c
     ],
     include_directories: inc,
     c_args: xquartz_defs,
-     link_args: ['-Wl,-ObjC'],
+	link_args: xquartz_link_args,
     dependencies: [xquartz_deps, mach_startup_dep],
     install: true,
 )

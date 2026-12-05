@@ -81,8 +81,8 @@ xquartz_deps = [
 ]
 xquartz_link_args = [
     '-Objc',
-	'-Wl,-sectcreate,__TEXT,__info_plist,stub.plist',
-	'-Wl,-sectcreate,__TEXT,__launchd_plist,stub.plist',
+	'-Wl,-sectcreate,__TEXT,__info_plist,../hw/xquartz/mach-startup/stub.plist',
+	'-Wl,-sectcreate,__TEXT,__launchd_plist,../hw/xquartz/mach-startup/stub.plist',
 ]
 
 xquartz = executable('Xquartz',

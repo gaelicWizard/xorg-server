@@ -1200,6 +1200,9 @@ X11ApplicationCanEnterRandR(void)
     }
 }
 
+extern void
+wait_for_mieq_init(void);
+
 /* called from quartzStartup.c via X11ControllerMain() */
 //_X_NORETURN
 int
@@ -1337,9 +1340,6 @@ untrusted_str(NSEvent *e)
     }
 }
 #endif
-
-extern void
-wait_for_mieq_init(void);
 
 - (void) sendX11NSEvent:(NSEvent *)e
 {

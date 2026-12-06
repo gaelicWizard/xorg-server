@@ -18,7 +18,7 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
 
 
 #ifndef BUNDLE_ID_PREFIX
-#define BUNDLE_ID_PREFIX "org.example"
+#define BUNDLE_ID_PREFIX "org.xquartz"
 #endif
 
 #define kX11AppBundleId   BUNDLE_ID_PREFIX ".X11"
@@ -64,10 +64,10 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
         if(!_bundleID)
             _bundleID = [@(kX11AppBundleId) copy];
 
-        // Derive URL scheme by stripping the last segment (e.g., "org.example.test" -> "org.example")
+        // Derive URL scheme by stripping the last segment (e.g., "org.xquartz.X11" -> "org.xquartz")
         _baseIdentifier = [[_bundleID stringByDeletingPathExtension] copy];
 
-        // Derive base XPC Mach service name from the resolved bundle ID (e.g., "org.example.test.xpc")
+        // Derive base XPC Mach service name from the resolved bundle ID (e.g., "org.xquartz.X11.stub")
         _stubIdentifier = [[NSString stringWithFormat:@"%@.stub", _bundleID] copy];
 
         // Parse "-displayfd X" from CLI arguments
@@ -110,16 +110,18 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
 
 #pragma mark - (1) Acquire launchd Sockets (macOS 10.13+)
 
-- (BOOL)acquireLaunchdSockets {
+- (BOOL)activateLaunchdSocket {
     int *fds = NULL;
     size_t count = 0;
-    const char *socketName = [self.bundleID UTF8String];
+    
+    /* e.g., org.xquartz:0 */
+    const char *socketName = [[self.baseIdentifier stringByAppendingString: @":0"] UTF8String];
 
     /* Get the $DISPLAY FD */
     int err = launch_activate_socket(socketName, &fds, &count);
     if (err != 0) {
         if (err == ENOENT || err == ESRCH) {
-            NSLog(@"No launchd socket '%s' active (running outside launchd socket activation).", socketName);
+            NSLog(@"No launchd socket '%s' active (running outside launchd socket activation): %s.", socketName, strerror(err));
             return YES;
         }
         NSLog(@"launch_activate_socket('%s') failed: %s (%d)", socketName, strerror(err), err);
@@ -345,7 +347,7 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
 - (void)start {
     [self setupSignalHandlers];
 
-    if (![self acquireLaunchdSockets]) {
+    if (![self activateLaunchdSocket]) {
         self.exitCode = 1;
         self.shouldKeepRunning = NO;
         return;
@@ -366,7 +368,7 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
         return;
     }
 
-    // Build URL using derived scheme (e.g., "org.example://listen" or "org.example://listen/<pid>")
+    // Build URL using derived scheme (e.g., "org.xquartz://listen" or "org.xquartz://listen/<pid>")
     NSString *urlString = self.isStandaloneXPC
         ? [NSString stringWithFormat:@"%@://listen/%d", self.baseIdentifier, getpid()]
         : [NSString stringWithFormat:@"%@://listen", self.baseIdentifier];

@@ -956,7 +956,10 @@ xpbproxy_x_thread(void *args)
     return NULL;
 }
 
-/* called from quartzStartup.c via server_main() */
+extern void
+wait_for_mieq_init(void);
+
+/* called from quartzStartup.c via X11ControllerMain() */
 int
 X11ApplicationMain(int argc, char **argv, char **envp)
 {
@@ -1086,9 +1089,6 @@ untrusted_str(NSEvent *e)
     }
 }
 #endif
-
-extern void
-wait_for_mieq_init(void);
 
 - (void) sendX11NSEvent:(NSEvent *)e
 {

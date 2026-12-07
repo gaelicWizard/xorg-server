@@ -30,6 +30,7 @@
 #include <dix-config.h>
 #endif
 
+#include <stdlib.h>
 #include <launch.h>
 #include <asl.h>
 #include <errno.h>
@@ -38,8 +39,8 @@
 
 extern aslclient aslc;
 
-int
-launchd_display_fd(void)
+size_t
+launchd_display_fd(char *socketName, int *listening_fds[])
 {
     launch_data_t sockets_dict, checkin_request, checkin_response;
     launch_data_t listening_fd_array, listening_fd;
@@ -80,14 +81,8 @@ launchd_display_fd(void)
         return ERROR_FD;
     }
 
-    if (launch_data_dict_get_count(sockets_dict) > 1) {
-        asl_log(aslc, NULL, ASL_LEVEL_ERR,
-                "launchd check-in: some sockets will be ignored!\n");
-        return ERROR_FD;
-    }
-
     listening_fd_array = launch_data_dict_lookup(sockets_dict,
-                                                 BUNDLE_ID_PREFIX ":0");
+                                                 socketName);
     if (NULL == listening_fd_array) {
         listening_fd_array = launch_data_dict_lookup(sockets_dict, ":0");
         if (NULL == listening_fd_array) {
@@ -99,14 +94,20 @@ launchd_display_fd(void)
         }
     }
 
-    if (launch_data_array_get_count(listening_fd_array) != 1) {
+    if (launch_data_array_get_count(listening_fd_array) < 1) {
         asl_log(aslc, NULL, ASL_LEVEL_ERR,
-                "launchd check-in: Expected 1 socket from launchd, got %u)\n",
+                "launchd check-in: Expected at least 1 socket from launchd, got %u)\n",
                 (unsigned)launch_data_array_get_count(
                     listening_fd_array));
         return ERROR_FD;
     }
 
-    listening_fd = launch_data_array_get_index(listening_fd_array, 0);
-    return launch_data_get_fd(listening_fd);
+    size_t count = launch_data_array_get_count(listening_fd_array);
+    (*listening_fds) = malloc(sizeof(int)*count);
+    for (size_t i = 0; i < count; i++) {
+        launch_data_t element = launch_data_array_get_index(listening_fd_array, i);
+        *listening_fds[i] = launch_data_get_fd(element);
+    }
+
+    return count;
 }

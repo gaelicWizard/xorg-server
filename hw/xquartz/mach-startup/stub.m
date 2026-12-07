@@ -12,10 +12,11 @@
 // Private SPI declaration for extracting audit_token_t from xpc_connection_t
 extern void xpc_connection_get_audit_token(xpc_connection_t connection, audit_token_t *token);
 
+#include "launchd_fd.h"
+
 // stub.c
 extern int
 mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int launchd_fd);
-
 
 #ifndef BUNDLE_ID_PREFIX
 #define BUNDLE_ID_PREFIX "org.xquartz"
@@ -118,13 +119,9 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
     const char *socketName = [[self.baseIdentifier stringByAppendingString: @":0"] UTF8String];
 
     /* Get the $DISPLAY FD */
-    int err = launch_activate_socket(socketName, &fds, &count);
-    if (err != 0) {
-        if (err == ENOENT || err == ESRCH) {
-            NSLog(@"No launchd socket '%s' active (running outside launchd socket activation): %s.", socketName, strerror(err));
-            return YES;
-        }
-        NSLog(@"launch_activate_socket('%s') failed: %s (%d)", socketName, strerror(err), err);
+    count = launchd_display_fd(socketName, &fds);
+    if (count < 1 || count == (size_t)(-1)) {
+        NSLog(@"No sockets retrieved from launchd.");
         return NO;
     }
 
@@ -206,7 +203,7 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
     }
 
     __weak typeof(self) weakSelf = self;
-    xpc_connection_set_event_handler(self.xpcListener, ^(xpc_object_t peerObj) {
+    xpc_handler_t xpcHandler = ^(xpc_object_t peerObj) {
         if (xpc_get_type(peerObj) == XPC_TYPE_ERROR) {
             const char *desc = xpc_dictionary_get_string(peerObj, XPC_ERROR_KEY_DESCRIPTION);
             NSLog(@"XPC listener error: %s", desc ? desc : "unknown");
@@ -216,7 +213,8 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
         if (xpc_get_type(peerObj) == XPC_TYPE_CONNECTION) {
             [weakSelf handleNewXPCClient:(xpc_connection_t)peerObj];
         }
-    });
+    };
+    xpc_connection_set_event_handler(self.xpcListener, xpcHandler);
 
     xpc_connection_resume(self.xpcListener);
     return YES;

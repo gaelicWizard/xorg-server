@@ -18,7 +18,7 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
 
 
 #ifndef BUNDLE_ID_PREFIX
-#define BUNDLE_ID_PREFIX "org.example"
+#define BUNDLE_ID_PREFIX "org.xquartz"
 #endif
 
 #define kX11AppBundleId   BUNDLE_ID_PREFIX ".X11"
@@ -64,10 +64,10 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
         if(!_bundleID)
             _bundleID = [@(kX11AppBundleId) copy];
 
-        // Derive URL scheme by stripping the last segment (e.g., "org.example.test" -> "org.example")
+        // Derive URL scheme by stripping the last segment (e.g., "org.xquartz.X11" -> "org.xquartz")
         _baseIdentifier = [[_bundleID stringByDeletingPathExtension] copy];
 
-        // Derive base XPC Mach service name from the resolved bundle ID (e.g., "org.example.test.xpc")
+        // Derive base XPC Mach service name from the resolved bundle ID (e.g., "org.xquartz.X11.stub")
         _stubIdentifier = [[NSString stringWithFormat:@"%@.stub", _bundleID] copy];
 
         // Parse "-displayfd X" from CLI arguments
@@ -113,16 +113,18 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
 - (BOOL)activateLaunchdSocket {
     int *fds = NULL;
     size_t count = 0;
+    
+    /* e.g., org.xquartz:0 */
     const char *socketName = [[self.baseIdentifier stringByAppendingString: @":0"] UTF8String];
 
     /* Get the $DISPLAY FD */
     int err = launch_activate_socket(socketName, &fds, &count);
     if (err != 0) {
         if (err == ENOENT || err == ESRCH) {
-            NSLog(@"No launchd socket '%{public}s' active (running outside launchd socket activation).", socketName);
+            NSLog(@"No launchd socket '%s' active (running outside launchd socket activation): %s.", socketName, strerror(err));
             return YES;
         }
-        NSLog(@"launch_activate_socket('%{public}s') failed: %{public}s (%d)", socketName, strerror(err), err);
+        NSLog(@"launch_activate_socket('%s') failed: %s (%d)", socketName, strerror(err), err);
         return NO;
     }
 
@@ -149,14 +151,14 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
             XPC_CONNECTION_MACH_SERVICE_LISTENER
         );
         if (!listener) {
-            NSLog(@"Failed to create launchd Mach service listener for %{public}@", self.stubIdentifier);
+            NSLog(@"Failed to create launchd Mach service listener for %@", self.stubIdentifier);
             return NO;
         }
 
         self.isStandaloneXPC = NO;
         self.activeXPCServiceName = self.stubIdentifier;
         self.xpcListener = listener;
-        NSLog(@"Registered XPC listener via launchd MachService: %{public}@", self.activeXPCServiceName);
+        NSLog(@"Registered XPC listener via launchd MachService: %@", self.activeXPCServiceName);
     } else {
         // Standalone fallback (not launched by launchd):
         pid_t cliPID = getpid();
@@ -189,7 +191,7 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
         #pragma clang diagnostic pop
 
         if (regErr != KERN_SUCCESS) {
-            NSLog(@"Warning: bootstrap_register(%{public}@) returned %d", pidScopedServiceName, regErr);
+            NSLog(@"Warning: bootstrap_register(%@) returned %d", pidScopedServiceName, regErr);
         }
 
         if (recvPort != MACH_PORT_NULL) {
@@ -200,14 +202,14 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
         self.xpcListener = anonListener;
         self.activeXPCServiceName = pidScopedServiceName;
         self.isStandaloneXPC = YES;
-        NSLog(@"Started standalone anonymous XPC listener registered as: %{public}@", self.activeXPCServiceName);
+        NSLog(@"Started standalone anonymous XPC listener registered as: %@", self.activeXPCServiceName);
     }
 
     __weak typeof(self) weakSelf = self;
     xpc_connection_set_event_handler(self.xpcListener, ^(xpc_object_t peerObj) {
         if (xpc_get_type(peerObj) == XPC_TYPE_ERROR) {
             const char *desc = xpc_dictionary_get_string(peerObj, XPC_ERROR_KEY_DESCRIPTION);
-            NSLog(@"XPC listener error: %{public}s", desc ? desc : "unknown");
+            NSLog(@"XPC listener error: %s", desc ? desc : "unknown");
             return;
         }
 
@@ -248,7 +250,7 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
     if (SecCodeCopySigningInformation(guestCode, kSecCSSigningInformation, &infoDict) == errSecSuccess && infoDict) {
         NSString *peerSigningID = (__bridge NSString *)CFDictionaryGetValue(infoDict, kSecCodeInfoIdentifier);
         if (!peerSigningID || ![peerSigningID isEqualToString:self.bundleID]) {
-            NSLog(@"Peer validation warning: expected identifier '%{public}@', but connected peer (PID %d) has '%{public}@'",
+            NSLog(@"Peer validation warning: expected identifier '%@', but connected peer (PID %d) has '%@'",
                   self.bundleID, xpc_connection_get_pid(peer), peerSigningID ?: @"(none)");
             CFRelease(infoDict);
             return NO;
@@ -291,7 +293,7 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
 
     const char *action = xpc_dictionary_get_string(request, "action");
     if (!action || strcmp(action, "getLaunchContext") != 0) {
-        NSLog(@"Unknown XPC request action: %{public}s", action ? action : "(null)");
+        NSLog(@"Unknown XPC request action: %s", action ? action : "(null)");
         return;
     }
 
@@ -360,20 +362,20 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
     NSWorkspace *workspace = [NSWorkspace sharedWorkspace];
     NSURL *appURL = [workspace URLForApplicationWithBundleIdentifier:self.bundleID];
     if (!appURL) {
-        NSLog(@"Could not find application: %{public}@", self.bundleID);
+        NSLog(@"Could not find application: %@", self.bundleID);
         self.exitCode = 1;
         self.shouldKeepRunning = NO;
         return;
     }
 
-    // Build URL using derived scheme (e.g., "org.example://listen" or "org.example://listen/<pid>")
+    // Build URL using derived scheme (e.g., "org.xquartz://listen" or "org.xquartz://listen/<pid>")
     NSString *urlString = self.isStandaloneXPC
         ? [NSString stringWithFormat:@"%@://listen/%d", self.baseIdentifier, getpid()]
         : [NSString stringWithFormat:@"%@://listen", self.baseIdentifier];
 
     NSURL *targetURL = [NSURL URLWithString:urlString];
     if (!targetURL) {
-        NSLog(@"Invalid target URL constructed: %{public}@", urlString);
+        NSLog(@"Invalid target URL constructed: %@", urlString);
         self.exitCode = 1;
         self.shouldKeepRunning = NO;
         return;
@@ -392,7 +394,7 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
           completionHandler:^(NSRunningApplication *app, NSError *error) {
               dispatch_async(dispatch_get_main_queue(), ^{
                   if (error || !app) {
-                      NSLog(@"Launch failed for %{public}@: %{public}@", self.bundleID, error.localizedDescription);
+                      NSLog(@"Launch failed for %@: %@", self.bundleID, error.localizedDescription);
                       self.exitCode = 1;
                       self.shouldKeepRunning = NO;
                       CFRunLoopStop(CFRunLoopGetMain());
@@ -415,7 +417,7 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
                                                         configuration:legacyConfig
                                                                 error:&launchError];
         if (!app) {
-            NSLog(@"Legacy launch failed for %{public}@: %{public}@", self.bundleID, launchError.localizedDescription);
+            NSLog(@"Legacy launch failed for %@: %@", self.bundleID, launchError.localizedDescription);
             self.exitCode = 1;
             self.shouldKeepRunning = NO;
             return;
@@ -436,7 +438,7 @@ additionalEventParamDescriptor:nil
 - (void)attachToRunningApplication:(NSRunningApplication *)app {
     self.runningApp = app;
     self.appPID = app.processIdentifier;
-    NSLog(@"Attached to %{public}@ with PID: %d", self.bundleID, self.appPID);
+    NSLog(@"Attached to %@ with PID: %d", self.bundleID, self.appPID);
 
     [app addObserver:self
           forKeyPath:@"finishedLaunching"
@@ -451,7 +453,7 @@ additionalEventParamDescriptor:nil
 
 - (void)setupSignalHandlers {
     dispatch_block_t terminationHandler = ^{
-        NSLog(@"Received termination signal; quitting %{public}@ (PID %d)...", self.bundleID, self.appPID);
+        NSLog(@"Received termination signal; quitting %@ (PID %d)...", self.bundleID, self.appPID);
         if (self.runningApp && !self.runningApp.terminated) {
             [self.runningApp terminate];
         } else {
@@ -478,7 +480,7 @@ additionalEventParamDescriptor:nil
     if ([keyPath isEqualToString:@"finishedLaunching"]) {
         if (self.runningApp.finishedLaunching && !self.didHandleLaunch) {
             self.didHandleLaunch = YES;
-            NSLog(@"%{public}@ (PID %d) finished launching. Bringing to front...", self.bundleID, self.appPID);
+            NSLog(@"%@ (PID %d) finished launching. Bringing to front...", self.bundleID, self.appPID);
 
             #pragma clang diagnostic push
             #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -487,7 +489,7 @@ additionalEventParamDescriptor:nil
         }
     } else if ([keyPath isEqualToString:@"terminated"]) {
         if (self.runningApp.terminated) {
-            NSLog(@"%{public}@ (PID %d) terminated. Exiting CLI.", self.bundleID, self.appPID);
+            NSLog(@"%@ (PID %d) terminated. Exiting CLI.", self.bundleID, self.appPID);
             [self cleanupAndExit];
         }
     }

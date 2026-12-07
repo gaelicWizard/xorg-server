@@ -6,7 +6,6 @@ srcs = [
     'xwayland-selection.h',
     'xwayland-cursor.c',
     'xwayland-cursor.h',
-    'xwayland-drm-lease.h',
     'xwayland-glamor.h',
     'xwayland-pixmap.c',
     'xwayland-pixmap.h',
@@ -137,7 +136,9 @@ if libdrm_dep.found()
 endif
 
 if build_xwayland_drm_lease
-    srcs += 'xwayland-drm-lease.c'
+    srcs += [ 'xwayland-drm-lease.h',
+              'xwayland-drm-lease.c'
+            ]
 endif
 
 if have_libdecor

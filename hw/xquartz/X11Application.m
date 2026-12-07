@@ -1202,6 +1202,8 @@ X11ApplicationCanEnterRandR(void)
 
 extern void
 wait_for_mieq_init(void);
+Bool
+StartListeningWithDynamicDisplay(void);
 
 /* called from quartzStartup.c via X11ControllerMain() */
 //_X_NORETURN
@@ -1242,12 +1244,16 @@ X11ApplicationMain(int argc, char **argv, char **envp)
                                                      object:nil];
         }
 
+        NoListenAll = TRUE; /* disable default socket creation in DIX */
         /*
          * The xpr Quartz mode is statically linked into this server.
          * Initialize all the Quartz functions.
          * Implemented in xprScreen.c
          */
         QuartzModeBundleInit();
+        dispatch_async(dispatch_get_main_queue(), ^{
+            StartListeningWithDynamicDisplay();
+        });
 
         /* Calculate the height of the menubar so we can avoid it. */
         aquaMenuBarHeight = NSApp.mainMenu.menuBarHeight;

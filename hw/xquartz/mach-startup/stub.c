@@ -50,8 +50,6 @@
 
 #include <signal.h>
 
-#include "launchd_fd.h"
-
 static CFURLRef x11appURL;
 static FSRef x11_appRef;
 static pid_t x11app_pid = 0;

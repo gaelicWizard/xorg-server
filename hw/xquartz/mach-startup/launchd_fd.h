@@ -31,7 +31,7 @@
 
 #define ERROR_FD -1
 
-int
-launchd_display_fd(void);
+size_t
+launchd_display_fd(char *socketName, int *listening_fds[]);
 
 #endif /* _XQUARTZ_LAUNCHD_FD_H_ */

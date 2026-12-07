@@ -263,6 +263,13 @@ socket_handoff(socket_handoff_t *handoff_data)
     unlink(handoff_data->filename);
     free(handoff_data);
 
+    /* arrange for this process's $DISPLAY to be the one from launchd we just received, not anything else */
+    struct sockaddr_un addr = {0};
+    socklen_t len = sizeof(addr);
+    if(getsockname(launchd_fd, (struct sockaddr *)&addr, &len) == 0){
+        setenv("DISPLAY", addr.sun_path, 1);
+    }
+
     ErrorF(
         "X11.app Handing off fd to server thread via DarwinListenOnOpenFD(%d)\n",
         launchd_fd);

@@ -387,7 +387,10 @@ DarwinEQInit(void)
 void
 DarwinEQFini(void)
 {
+    pthread_mutex_lock(&mieqInitializedMutex);
+    mieqInitialized = FALSE;
     mieqFini();
+    pthread_mutex_unlock(&mieqInitializedMutex);
 }
 
 /*
@@ -623,6 +626,10 @@ DarwinUpdateModKeys(int flags)
 void
 DarwinSendDDXEvent(int type, int argc, ...)
 {
+    /* if X isn't ready to accept events at this time, then just drop them. */
+    if(!mieqInitialized)
+        return;
+    
     XQuartzEvent e;
     int i;
     va_list args;

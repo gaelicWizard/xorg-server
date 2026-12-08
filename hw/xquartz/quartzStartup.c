@@ -111,6 +111,10 @@ QuartzInitServer(int argc, char **argv, char **envp)
     args->argv = argv;
     args->envp = envp;
 
+    //#ifdef DEBUG
+    while (access("/tmp/x11-dix-block", F_OK) == 0) sleep(1);
+    //#endif
+
     if (!(tid = create_thread(server_thread, args))) {
         FatalError("can't create secondary thread\n");
     }

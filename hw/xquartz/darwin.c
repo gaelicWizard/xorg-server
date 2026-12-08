@@ -793,6 +793,7 @@ ddxProcessArgument(int argc, char *argv[], int i)
     
     if(!strcmp(argv[i], "-displayfd")) {
         /* handled by Xquartz stub */
+        displayfd = 0;
         return 2;
     }
 
@@ -846,5 +847,6 @@ ddxGiveUp(enum ExitCode error)
 void
 ddxInputThreadInit(void)
 {
+    /* name the pthread org.xquartz.X11.dix.input or something */
 }
 #endif

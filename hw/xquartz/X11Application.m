@@ -1224,7 +1224,7 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         X11App = (X11Application *)[X11Application sharedApplication];
         [X11App read_defaults];
 
-        X11App.controller = [[X11Controller alloc] init];
+        X11App.controller = [X11Controller new];
         [NSBundle loadNibNamed:@"main" owner:X11App.controller];
         [NSNotificationCenter.defaultCenter addObserver:NSApp
                                                selector:@selector (became_key:)

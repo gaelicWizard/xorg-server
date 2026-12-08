@@ -1369,6 +1369,7 @@ xpbproxy_x_thread(void *args)
     return NULL;
 }
 
+/* called from quartzStartup.c via server_main() */
 int
 X11ApplicationMain(int argc, char **argv, char **envp)
 {
@@ -1408,6 +1409,7 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         /*
          * The xpr Quartz mode is statically linked into this server.
          * Initialize all the Quartz functions.
+         * Implemented in xprScreen.c
          */
         QuartzModeBundleInit();
 
@@ -1438,6 +1440,8 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         }
 
         /* Tell the server thread that it can proceed */
+        /* this starts the X11 Server thread */
+        /* implemented in quartzStartup.c */
         QuartzInitServer(argc, argv, envp);
 
         /* This must be done after QuartzInitServer because it can result in
@@ -1456,7 +1460,7 @@ X11ApplicationMain(int argc, char **argv, char **envp)
 
     [NSApp run];
     /* not reached */
-    exit(EXIT_SUCCESS);
+	return EXIT_SUCCESS;
 }
 
 @implementation X11Application (Private)

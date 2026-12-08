@@ -83,6 +83,8 @@ create_thread(void *func, void *arg)
     return tid;
 }
 
+/* Starts the X11 Server thread. */
+/* called from X11ApplicationMain() */
 void
 QuartzInitServer(int argc, char **argv, char **envp)
 {
@@ -108,6 +110,7 @@ QuartzInitServer(int argc, char **argv, char **envp)
     pthread_sigmask(SIG_BLOCK, &set, NULL);
 }
 
+/* called from bundle-main.c */
 int
 server_main(int argc, char **argv, char **envp)
 {

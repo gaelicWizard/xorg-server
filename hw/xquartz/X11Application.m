@@ -956,6 +956,15 @@ xpbproxy_x_thread(void *args)
     return NULL;
 }
 
+Bool
+StartListeningWithDynamicDisplay(void);
+xpc_connection_t _xpc_connection_create_listener_from_mach_port(
+    mach_port_t port,
+    dispatch_queue_t _Nullable targetq,
+    uint64_t flags
+);
+extern Bool NoListenAll;
+
 extern void
 wait_for_mieq_init(void);
 

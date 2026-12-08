@@ -140,10 +140,11 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
 
     if (kr == KERN_SUCCESS) {
         // Release receive right so xpc_connection_create_mach_service can check in cleanly
-        mach_port_mod_refs(mach_task_self(), servicePort, MACH_PORT_RIGHT_RECEIVE, -1);
+        //mach_port_mod_refs(mach_task_self(), servicePort, MACH_PORT_RIGHT_RECEIVE, -1);
 
-        xpc_connection_t listener = xpc_connection_create_mach_service(
-            baseServiceCStr,
+        xpc_connection_t listener = _Xpc_connection_create_listener_from_mach_port(
+            //baseServiceCStr,
+            servicePort,
             dispatch_get_main_queue(),
             XPC_CONNECTION_MACH_SERVICE_LISTENER
         );

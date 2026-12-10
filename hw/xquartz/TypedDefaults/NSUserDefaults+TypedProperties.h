@@ -1,5 +1,5 @@
 //
-//  UserDefaultsModel.h
+//  NSUserDefaults+DynamicProperties.h
 //  Xquartz
 //
 //  Created by John on 12/10/26.
@@ -10,17 +10,16 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-@interface UserDefaultsModel : NSObject
+// Base category that provides the runtime machinery
+@interface NSUserDefaults (DynamicProperties)
+@end
 
-/// The NSUserDefaults instance backing this model. Defaults to [NSUserDefaults standardUserDefaults].
-@property (nonatomic, strong, readonly) NSUserDefaults *userDefaults;
-
-/// Optional prefix added to property names when reading/writing keys in NSUserDefaults.
-@property (nonatomic, copy, nullable, readonly) NSString *keyPrefix;
-
-- (instancetype)initWithUserDefaults:(NSUserDefaults *)userDefaults keyPrefix:(nullable NSString *)keyPrefix NS_DESIGNATED_INITIALIZER;
-- (instancetype)initWithKeyPrefix:(nullable NSString *)keyPrefix;
-
+// Declare your actual settings in this category (or any other category on NSUserDefaults!)
+@interface NSUserDefaults (AppPreferences)
+@property (nonatomic, copy, nullable) NSString *username;
+@property (nonatomic, assign) NSInteger launchCount;
+@property (nonatomic, assign, getter=isDarkModeEnabled) BOOL darkModeEnabled;
+@property (nonatomic, assign) double windowOpacity;
 @end
 
 NS_ASSUME_NONNULL_END

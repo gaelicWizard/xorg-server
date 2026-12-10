@@ -1,7 +1,14 @@
-#import "UserDefaultsModel.h"
+//
+//  NSUserDefaults+DynamicProperties.m
+//  Xquartz
+//
+//  Created by John on 12/10/26.
+//
+
+
+#import "NSUserDefaults+DynamicProperties.h"
 #import <objc/runtime.h>
 
-// Helper container to map a selector to its underlying NSUserDefaults key and type
 @interface UDPropertyMetadata : NSObject
 @property (nonatomic, copy) NSString *key;
 @property (nonatomic, assign) char typeEncoding;
@@ -11,196 +18,179 @@
 @implementation UDPropertyMetadata
 @end
 
-@implementation UserDefaultsModel
+// Suppress warnings for the unimplemented properties in AppPreferences
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wobjc-property-implementation"
 
-- (instancetype)init {
-    return [self initWithUserDefaults:[NSUserDefaults standardUserDefaults] keyPrefix:nil];
-}
+@implementation NSUserDefaults (DynamicProperties)
 
-- (instancetype)initWithKeyPrefix:(nullable NSString *)keyPrefix {
-    return [self initWithUserDefaults:[NSUserDefaults standardUserDefaults] keyPrefix:keyPrefix];
-}
-
-- (instancetype)initWithUserDefaults:(NSUserDefaults *)userDefaults keyPrefix:(nullable NSString *)keyPrefix {
-    self = [super init];
-    if (self) {
-        _userDefaults = userDefaults;
-        _keyPrefix = [keyPrefix copy];
-    }
-    return self;
-}
-
-#pragma mark - Key Resolution
-
-static inline NSString *DefaultsKeyForSelector(UserDefaultsModel *self, SEL _cmd) {
-    NSDictionary<NSString *, UDPropertyMetadata *> *map = [self.class selectorMap];
-    UDPropertyMetadata *meta = map[NSStringFromSelector(_cmd)];
-    if (self.keyPrefix.length > 0) {
-        return [NSString stringWithFormat:@"%@%@", self.keyPrefix, meta.key];
-    }
-    return meta.key;
-}
-
-#pragma mark - Dynamic C-Function Accessors
-
-// Objects (@)
-static id udObjectGetter(UserDefaultsModel *self, SEL _cmd) {
-    return [self.userDefaults objectForKey:DefaultsKeyForSelector(self, _cmd)];
-}
-static void udObjectSetter(UserDefaultsModel *self, SEL _cmd, id value) {
-    NSString *key = DefaultsKeyForSelector(self, _cmd);
-    if (value) {
-        [self.userDefaults setObject:value forKey:key];
-    } else {
-        [self.userDefaults removeObjectForKey:key];
-    }
-}
-
-// BOOL (B on 64-bit macOS)
-static BOOL udBoolGetter(UserDefaultsModel *self, SEL _cmd) {
-    return [self.userDefaults boolForKey:DefaultsKeyForSelector(self, _cmd)];
-}
-static void udBoolSetter(UserDefaultsModel *self, SEL _cmd, BOOL value) {
-    [self.userDefaults setBool:value forKey:DefaultsKeyForSelector(self, _cmd)];
-}
-
-// int / 32-bit integers (i)
-static int udIntGetter(UserDefaultsModel *self, SEL _cmd) {
-    return (int)[self.userDefaults integerForKey:DefaultsKeyForSelector(self, _cmd)];
-}
-static void udIntSetter(UserDefaultsModel *self, SEL _cmd, int value) {
-    [self.userDefaults setInteger:value forKey:DefaultsKeyForSelector(self, _cmd)];
-}
-
-// NSInteger / long / 64-bit integers (q)
-static NSInteger udIntegerGetter(UserDefaultsModel *self, SEL _cmd) {
-    return [self.userDefaults integerForKey:DefaultsKeyForSelector(self, _cmd)];
-}
-static void udIntegerSetter(UserDefaultsModel *self, SEL _cmd, NSInteger value) {
-    [self.userDefaults setInteger:value forKey:DefaultsKeyForSelector(self, _cmd)];
-}
-
-// float (f)
-static float udFloatGetter(UserDefaultsModel *self, SEL _cmd) {
-    return [self.userDefaults floatForKey:DefaultsKeyForSelector(self, _cmd)];
-}
-static void udFloatSetter(UserDefaultsModel *self, SEL _cmd, float value) {
-    [self.userDefaults setFloat:value forKey:DefaultsKeyForSelector(self, _cmd)];
-}
-
-// double / CGFloat (d)
-static double udDoubleGetter(UserDefaultsModel *self, SEL _cmd) {
-    return [self.userDefaults doubleForKey:DefaultsKeyForSelector(self, _cmd)];
-}
-static void udDoubleSetter(UserDefaultsModel *self, SEL _cmd, double value) {
-    [self.userDefaults setDouble:value forKey:DefaultsKeyForSelector(self, _cmd)];
-}
-
-#pragma mark - Property Introspection & Caching
-
-+ (NSDictionary<NSString *, UDPropertyMetadata *> *)selectorMap {
-    // Store a separate selector cache per subclass using associated objects
-    static const void *kSelectorMapKey = &kSelectorMapKey;
-    NSMutableDictionary<NSString *, UDPropertyMetadata *> *map = objc_getAssociatedObject(self, kSelectorMapKey);
-    if (map) {
-        return map;
-    }
-    
-    map = [NSMutableDictionary dictionary];
-    unsigned int propCount = 0;
-    // class_copyPropertyList automatically includes properties declared in categories on `self`
-    objc_property_t *properties = class_copyPropertyList(self, &propCount);
-    
-    for (unsigned int i = 0; i < propCount; i++) {
-        objc_property_t prop = properties[i];
++ (void)load {
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        Class metaClass = object_getClass(self); // +resolveInstanceMethod: is a class method
+        SEL originalSEL = @selector(resolveInstanceMethod:);
+        SEL swizzledSEL = @selector(ud_resolveInstanceMethod:);
         
-        // Skip properties that are read-only or dynamic? No, category properties have no 'D' attribute,
-        // and we want to handle both readwrite and readonly properties.
-        char *typeEncoding = property_copyAttributeValue(prop, "T");
-        if (!typeEncoding) continue;
-        char typeChar = typeEncoding[0];
-        free(typeEncoding);
+        Method originalMethod = class_getClassMethod(self, originalSEL);
+        Method swizzledMethod = class_getClassMethod(self, swizzledSEL);
         
-        NSString *propName = @(property_getName(prop));
+        BOOL didAdd = class_addMethod(metaClass,
+                                      originalSEL,
+                                      method_getImplementation(swizzledMethod),
+                                      method_getTypeEncoding(swizzledMethod));
+        if (didAdd) {
+            class_replaceMethod(metaClass,
+                                swizzledSEL,
+                                method_getImplementation(originalMethod),
+                                method_getTypeEncoding(originalMethod));
+        } else {
+            method_exchangeImplementations(originalMethod, swizzledMethod);
+        }
+    });
+}
+
+#pragma mark - Dynamic C-Function Accessors (`self` is now NSUserDefaults *)
+
+static inline NSString *KeyForSelector(SEL _cmd) {
+    return [NSUserDefaults ud_selectorMap][NSStringFromSelector(_cmd)].key;
+}
+
+static id udObjectGetter(NSUserDefaults *self, SEL _cmd) {
+    return [self objectForKey:KeyForSelector(_cmd)];
+}
+static void udObjectSetter(NSUserDefaults *self, SEL _cmd, id value) {
+    NSString *key = KeyForSelector(_cmd);
+    if (value) [self setObject:value forKey:key];
+    else       [self removeObjectForKey:key];
+}
+
+static BOOL udBoolGetter(NSUserDefaults *self, SEL _cmd) {
+    return [self boolForKey:KeyForSelector(_cmd)];
+}
+static void udBoolSetter(NSUserDefaults *self, SEL _cmd, BOOL value) {
+    [self setBool:value forKey:KeyForSelector(_cmd)];
+}
+
+static int udIntGetter(NSUserDefaults *self, SEL _cmd) {
+    return (int)[self integerForKey:KeyForSelector(_cmd)];
+}
+static void udIntSetter(NSUserDefaults *self, SEL _cmd, int value) {
+    [self setInteger:value forKey:KeyForSelector(_cmd)];
+}
+
+static NSInteger udIntegerGetter(NSUserDefaults *self, SEL _cmd) {
+    return [self integerForKey:KeyForSelector(_cmd)];
+}
+static void udIntegerSetter(NSUserDefaults *self, SEL _cmd, NSInteger value) {
+    [self setInteger:value forKey:KeyForSelector(_cmd)];
+}
+
+static float udFloatGetter(NSUserDefaults *self, SEL _cmd) {
+    return [self floatForKey:KeyForSelector(_cmd)];
+}
+static void udFloatSetter(NSUserDefaults *self, SEL _cmd, float value) {
+    [self setFloat:value forKey:KeyForSelector(_cmd)];
+}
+
+static double udDoubleGetter(NSUserDefaults *self, SEL _cmd) {
+    return [self doubleForKey:KeyForSelector(_cmd)];
+}
+static void udDoubleSetter(NSUserDefaults *self, SEL _cmd, double value) {
+    [self setDouble:value forKey:KeyForSelector(_cmd)];
+}
+
+#pragma mark - Property Introspection
+
++ (NSDictionary<NSString *, UDPropertyMetadata *> *)ud_selectorMap {
+    static NSDictionary<NSString *, UDPropertyMetadata *> *cachedMap = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        NSMutableDictionary<NSString *, UDPropertyMetadata *> *map = [NSMutableDictionary dictionary];
+        unsigned int propCount = 0;
+        // Finds ALL properties declared on NSUserDefaults across ALL categories
+        objc_property_t *properties = class_copyPropertyList(self, &propCount);
         
-        // 1. Determine Getter Name (check for custom getter=...)
-        char *customGetter = property_copyAttributeValue(prop, "G");
-        NSString *getterName = customGetter ? @(customGetter) : propName;
-        if (customGetter) free(customGetter);
-        
-        UDPropertyMetadata *getterMeta = [[UDPropertyMetadata alloc] init];
-        getterMeta.key = propName;
-        getterMeta.typeEncoding = typeChar;
-        getterMeta.isSetter = NO;
-        map[getterName] = getterMeta;
-        
-        // 2. Determine Setter Name (unless readonly 'R')
-        char *readonlyAttr = property_copyAttributeValue(prop, "R");
-        if (!readonlyAttr) {
-            char *customSetter = property_copyAttributeValue(prop, "S");
-            NSString *setterName = nil;
-            if (customSetter) {
-                setterName = @(customSetter);
-                free(customSetter);
-            } else {
-                NSString *firstCap = [[propName substringToIndex:1] uppercaseString];
-                NSString *rest = [propName substringFromIndex:1];
-                setterName = [NSString stringWithFormat:@"set%@%@:", firstCap, rest];
+        for (unsigned int i = 0; i < propCount; i++) {
+            objc_property_t prop = properties[i];
+            
+            // Skip any built-in NSUserDefaults properties that already have real methods
+            NSString *propName = @(property_getName(prop));
+            char *customGetter = property_copyAttributeValue(prop, "G");
+            NSString *getterName = customGetter ? @(customGetter) : propName;
+            if (customGetter) free(customGetter);
+            
+            if ([self instancesRespondToSelector:NSSelectorFromString(getterName)]) {
+                continue;
             }
             
-            UDPropertyMetadata *setterMeta = [[UDPropertyMetadata alloc] init];
-            setterMeta.key = propName;
-            setterMeta.typeEncoding = typeChar;
-            setterMeta.isSetter = YES;
-            map[setterName] = setterMeta;
-        } else {
-            free(readonlyAttr);
+            char *typeEncoding = property_copyAttributeValue(prop, "T");
+            if (!typeEncoding) continue;
+            char typeChar = typeEncoding[0];
+            free(typeEncoding);
+            
+            UDPropertyMetadata *getterMeta = [[UDPropertyMetadata alloc] init];
+            getterMeta.key = propName;
+            getterMeta.typeEncoding = typeChar;
+            getterMeta.isSetter = NO;
+            map[getterName] = getterMeta;
+            
+            char *readonlyAttr = property_copyAttributeValue(prop, "R");
+            if (!readonlyAttr) {
+                char *customSetter = property_copyAttributeValue(prop, "S");
+                NSString *setterName = nil;
+                if (customSetter) {
+                    setterName = @(customSetter);
+                    free(customSetter);
+                } else {
+                    NSString *firstCap = [[propName substringToIndex:1] uppercaseString];
+                    setterName = [NSString stringWithFormat:@"set%@%@:", firstCap, [propName substringFromIndex:1]];
+                }
+                
+                UDPropertyMetadata *setterMeta = [[UDPropertyMetadata alloc] init];
+                setterMeta.key = propName;
+                setterMeta.typeEncoding = typeChar;
+                setterMeta.isSetter = YES;
+                map[setterName] = setterMeta;
+            } else {
+                free(readonlyAttr);
+            }
         }
-    }
-    
-    if (properties) {
-        free(properties);
-    }
-    
-    objc_setAssociatedObject(self, kSelectorMapKey, [map copy], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    return map;
+        
+        if (properties) free(properties);
+        cachedMap = [map copy];
+    });
+    return cachedMap;
 }
 
-#pragma mark - Runtime Method Resolution
+#pragma mark - Swizzled Resolution
 
-+ (BOOL)resolveInstanceMethod:(SEL)sel {
-    NSString *selName = NSStringFromSelector(sel);
-    UDPropertyMetadata *meta = [self selectorMap][selName];
-    
-    if (!meta) {
-        return [super resolveInstanceMethod:sel];
++ (BOOL)ud_resolveInstanceMethod:(SEL)sel {
+    UDPropertyMetadata *meta = [self ud_selectorMap][NSStringFromSelector(sel)];
+    if (meta) {
+        switch (meta.typeEncoding) {
+            case '@':
+                class_addMethod(self, sel, meta.isSetter ? (IMP)udObjectSetter : (IMP)udObjectGetter, meta.isSetter ? "v@:@" : "@@:");
+                return YES;
+            case 'B':
+                class_addMethod(self, sel, meta.isSetter ? (IMP)udBoolSetter : (IMP)udBoolGetter, meta.isSetter ? "v@:B" : "B@:");
+                return YES;
+            case 'i':
+                class_addMethod(self, sel, meta.isSetter ? (IMP)udIntSetter : (IMP)udIntGetter, meta.isSetter ? "v@:i" : "i@:");
+                return YES;
+            case 'q':
+                class_addMethod(self, sel, meta.isSetter ? (IMP)udIntegerSetter : (IMP)udIntegerGetter, meta.isSetter ? "v@:q" : "q@:");
+                return YES;
+            case 'f':
+                class_addMethod(self, sel, meta.isSetter ? (IMP)udFloatSetter : (IMP)udFloatGetter, meta.isSetter ? "v@:f" : "f@:");
+                return YES;
+            case 'd':
+                class_addMethod(self, sel, meta.isSetter ? (IMP)udDoubleSetter : (IMP)udDoubleGetter, meta.isSetter ? "v@:d" : "d@:");
+                return YES;
+        }
     }
-    
-    switch (meta.typeEncoding) {
-        case '@':
-            class_addMethod(self, sel, meta.isSetter ? (IMP)udObjectSetter : (IMP)udObjectGetter, meta.isSetter ? "v@:@" : "@@:");
-            return YES;
-        case 'B':
-            class_addMethod(self, sel, meta.isSetter ? (IMP)udBoolSetter : (IMP)udBoolGetter, meta.isSetter ? "v@:B" : "B@:");
-            return YES;
-        case 'i':
-            class_addMethod(self, sel, meta.isSetter ? (IMP)udIntSetter : (IMP)udIntGetter, meta.isSetter ? "v@:i" : "i@:");
-            return YES;
-        case 'q':
-            class_addMethod(self, sel, meta.isSetter ? (IMP)udIntegerSetter : (IMP)udIntegerGetter, meta.isSetter ? "v@:q" : "q@:");
-            return YES;
-        case 'f':
-            class_addMethod(self, sel, meta.isSetter ? (IMP)udFloatSetter : (IMP)udFloatGetter, meta.isSetter ? "v@:f" : "f@:");
-            return YES;
-        case 'd':
-            class_addMethod(self, sel, meta.isSetter ? (IMP)udDoubleSetter : (IMP)udDoubleGetter, meta.isSetter ? "v@:d" : "d@:");
-            return YES;
-        default:
-            NSLog(@"[UserDefaultsModel] Unsupported property type encoding '%c' for selector %@", meta.typeEncoding, selName);
-            break;
-    }
-    
-    return [super resolveInstanceMethod:sel];
+    return [self ud_resolveInstanceMethod:sel];
 }
 
 @end
+
+#pragma clang diagnostic pop

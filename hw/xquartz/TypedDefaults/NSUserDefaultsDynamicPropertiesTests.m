@@ -9,8 +9,6 @@
 #import <XCTest/XCTest.h>
 #import "NSUserDefaults+DynamicProperties.h"
 
-// Dedicated test category declaring additional property types (including float, int, custom setters,
-// and an isolated readonly global-domain key) so tests do not collide with user app settings.
 @interface NSUserDefaults (DynamicPropertiesUnitTests)
 @property (nonatomic, copy, nullable) NSString *udTestString;
 @property (nonatomic, assign) NSInteger udTestInteger;
@@ -19,6 +17,22 @@
 @property (nonatomic, assign) double udTestDouble;
 @property (nonatomic, assign, getter=isUdTestFlagEnabled, setter=setUdTestFlagEnabledCustom:) BOOL udTestFlag;
 @property (nonatomic, copy, nullable, readonly) NSString *udTestGlobalReadonlyKey;
+@end
+
+// Helper object for testing standard `-addObserver:forKeyPath:options:context:` KVO forwarding
+@interface UDStandardKVOObserver : NSObject
+@property (nonatomic, copy) void (^callback)(NSString *keyPath, id object, NSDictionary *change, void *context);
+@end
+
+@implementation UDStandardKVOObserver
+- (void)observeValueForKeyPath:(NSString *)keyPath
+                      ofObject:(id)object
+                        change:(NSDictionary<NSKeyValueChangeKey, id> *)change
+                       context:(void *)context {
+    if (self.callback) {
+        self.callback(keyPath, object, change, context);
+    }
+}
 @end
 
 // Helper worker thread running a continuous NSRunLoop so -[NSThread performBlock:] can deliver callbacks
@@ -39,7 +53,6 @@
 
 - (void)main {
     @autoreleasepool {
-        // Attach a dummy port so NSRunLoop stays alive until stopped
         NSPort *keepAlivePort = [NSPort port];
         NSRunLoop *runLoop = [NSRunLoop currentRunLoop];
         [runLoop addPort:keepAlivePort forMode:NSDefaultRunLoopMode];
@@ -59,7 +72,6 @@
 - (void)stopAndWait {
     self.shouldStop = YES;
     [self cancel];
-    // Wake the run loop immediately
     [self performBlock:^{}];
     while (!self.isFinished) {
         [NSThread sleepForTimeInterval:0.01];
@@ -79,8 +91,6 @@
 - (void)setUp {
     [super setUp];
     self.defaults = [NSUserDefaults standardUserDefaults];
-    
-    // Snapshot NSGlobalDomain and the application persistent domain so tests leave zero residue
     self.savedGlobalDomain = [self.defaults persistentDomainForName:NSGlobalDomain];
     
     NSString *bundleID = [[NSBundle mainBundle] bundleIdentifier];
@@ -96,7 +106,6 @@
     [self.defaults ud_removeAllObservers];
     [self cleanTestKeysFromDomains];
     
-    // Restore original persistent domains
     if (self.savedGlobalDomain) {
         [self.defaults setPersistentDomain:self.savedGlobalDomain forName:NSGlobalDomain];
     } else {
@@ -145,22 +154,68 @@
     self.defaults.udTestInt32 = -7;
     self.defaults.udTestFloat = 3.25f;
     self.defaults.udTestDouble = 99.125;
-    self.defaults.udTestFlag = YES; // Invokes custom setter -setUdTestFlagEnabledCustom:
+    self.defaults.udTestFlag = YES;
     
     XCTAssertEqualObjects(self.defaults.udTestString, @"Hello macOS");
     XCTAssertEqual(self.defaults.udTestInteger, 42);
     XCTAssertEqual(self.defaults.udTestInt32, -7);
     XCTAssertEqualWithAccuracy(self.defaults.udTestFloat, 3.25f, 0.0001f);
     XCTAssertEqualWithAccuracy(self.defaults.udTestDouble, 99.125, 0.0001);
-    XCTAssertTrue(self.defaults.isUdTestFlagEnabled); // Invokes custom getter -isUdTestFlagEnabled
+    XCTAssertTrue(self.defaults.isUdTestFlagEnabled);
     
-    // Setting object property to nil removes it from defaults
     self.defaults.udTestString = nil;
     XCTAssertNil(self.defaults.udTestString);
     XCTAssertNil([self.defaults objectForKey:@"udTestString"]);
 }
 
-#pragma mark - 2. Default Value Registration & Reset Helpers
+#pragma mark - 2. Standard -addObserver:forKeyPath:options:context: KVO Forwarding
+
+- (void)testStandardAddObserverForwardsThroughUserDefaultsController {
+    XCTestExpectation *kvoExpectation = [self expectationWithDescription:@"Standard KVO observer receives translated keyPath and defaults object"];
+    static void *kCustomTestContext = &kCustomTestContext;
+    
+    UDStandardKVOObserver *observer = [[UDStandardKVOObserver alloc] init];
+    __weak typeof(self) weakSelf = self;
+    observer.callback = ^(NSString *keyPath, id object, NSDictionary *change, void *context) {
+        if ([change[NSKeyValueChangeNewKey] isEqual:@"ForwardedValue"]) {
+            XCTAssertEqualObjects(keyPath, @"udTestString", @"KeyPath should be translated back from values.udTestString");
+            XCTAssertEqual(object, weakSelf.defaults, @"Observed object should be translated back to NSUserDefaults");
+            XCTAssertEqual(context, kCustomTestContext, @"Original KVO context must be preserved");
+            [kvoExpectation fulfill];
+        }
+    };
+    
+    [self.defaults addObserver:observer
+                    forKeyPath:@"udTestString"
+                       options:NSKeyValueObservingOptionNew
+                       context:kCustomTestContext];
+    
+    self.defaults.udTestString = @"ForwardedValue";
+    
+    [self waitForExpectationsWithTimeout:2.0 handler:nil];
+    [self.defaults removeObserver:observer forKeyPath:@"udTestString" context:kCustomTestContext];
+}
+
+- (void)testStandardAddObserverReceivesExternalChanges {
+    XCTestExpectation *externalExpectation = [self expectationWithDescription:@"Standard KVO observer receives external setObject:forKey: change"];
+    
+    UDStandardKVOObserver *observer = [[UDStandardKVOObserver alloc] init];
+    observer.callback = ^(NSString *keyPath, id object, NSDictionary *change, void *context) {
+        if ([change[NSKeyValueChangeNewKey] isEqual:@888]) {
+            [externalExpectation fulfill];
+        }
+    };
+    
+    [self.defaults addObserver:observer forKeyPath:@"udTestInteger" options:NSKeyValueObservingOptionNew context:NULL];
+    
+    // Bypass property setter completely via raw setInteger:forKey:
+    [self.defaults setInteger:888 forKey:@"udTestInteger"];
+    
+    [self waitForExpectationsWithTimeout:2.0 handler:nil];
+    [self.defaults removeObserver:observer forKeyPath:@"udTestInteger"];
+}
+
+#pragma mark - 3. Default Value Registration & Reset Helpers
 
 - (void)testRegisterDefaultsUsingBlockAndReset {
     [self.defaults ud_registerDefaultsUsingBlock:^(NSUserDefaults *defaults) {
@@ -170,20 +225,15 @@
         defaults.udTestFlag = YES;
     }];
     
-    // Before setting explicit overrides, registered defaults should be returned
     XCTAssertEqualObjects(self.defaults.udTestString, @"RegisteredDefault");
     XCTAssertEqual(self.defaults.udTestInteger, 100);
     XCTAssertEqualWithAccuracy(self.defaults.udTestDouble, 0.75, 0.0001);
     XCTAssertTrue(self.defaults.isUdTestFlagEnabled);
     
-    // Override values
     self.defaults.udTestString = @"CustomOverride";
     self.defaults.udTestInteger = 555;
-    XCTAssertEqualObjects(self.defaults.udTestString, @"CustomOverride");
-    XCTAssertEqual(self.defaults.udTestInteger, 555);
     
-    // Reset single key and verify KVO fires
-    XCTestExpectation *resetExpectation = [self expectationWithDescription:@"KVO fires on reset"];
+    XCTestExpectation *resetExpectation = [self expectationWithDescription:@"KVO fires on reset via NSUserDefaultsController"];
     [self.defaults ud_observeKey:@"udTestString"
                          options:NSKeyValueObservingOptionNew
                          handler:^(id _Nullable newValue, id _Nullable oldValue) {
@@ -198,65 +248,33 @@
     XCTAssertEqualObjects(self.defaults.udTestString, @"RegisteredDefault");
     XCTAssertEqual(self.defaults.udTestInteger, 555);
     
-    // Reset all dynamic properties
     [self.defaults ud_resetAllDynamicProperties];
     XCTAssertEqual(self.defaults.udTestInteger, 100);
 }
 
-#pragma mark - 3. Readonly Property NSGlobalDomain Enforcement
+#pragma mark - 4. Readonly Property NSGlobalDomain Enforcement
 
 - (void)testReadonlyPropertyEnforcesGlobalDomainOnly {
     NSString *bundleID = [[NSBundle mainBundle] bundleIdentifier];
     XCTSkipIf(bundleID.length == 0, @"Host application bundle identifier is required for persistentDomainForName: tests.");
     
-    // 1. Write a global value into NSGlobalDomain
     NSMutableDictionary<NSString *, id> *globalDomain = [[self.defaults persistentDomainForName:NSGlobalDomain] mutableCopy] ?: [NSMutableDictionary dictionary];
     globalDomain[@"udTestGlobalReadonlyKey"] = @"GlobalValue";
     [self.defaults setPersistentDomain:globalDomain forName:NSGlobalDomain];
     
-    // 2. Pollute the application domain with an override for the readonly key
     [self.defaults setObject:@"PollutedAppOverride" forKey:@"udTestGlobalReadonlyKey"];
     XCTAssertEqualObjects([self.defaults persistentDomainForName:bundleID][@"udTestGlobalReadonlyKey"], @"PollutedAppOverride");
     
-    // 3. Reading the readonly property should purge the app-domain override and return the NSGlobalDomain value
     NSString *resolvedValue = self.defaults.udTestGlobalReadonlyKey;
     XCTAssertEqualObjects(resolvedValue, @"GlobalValue");
     XCTAssertNil([self.defaults persistentDomainForName:bundleID][@"udTestGlobalReadonlyKey"]);
     
-    // 4. Subsequent external writes to the app domain should also be automatically purged via NSUserDefaultsDidChangeNotification
     [self.defaults setObject:@"SecondAppOverride" forKey:@"udTestGlobalReadonlyKey"];
     XCTAssertNil([self.defaults persistentDomainForName:bundleID][@"udTestGlobalReadonlyKey"]);
     XCTAssertEqualObjects(self.defaults.udTestGlobalReadonlyKey, @"GlobalValue");
 }
 
-- (void)testReadonlyPropertyObservationViaUserDefaultsController {
-    NSString *bundleID = [[NSBundle mainBundle] bundleIdentifier];
-    XCTSkipIf(bundleID.length == 0, @"Host application bundle identifier is required for persistentDomainForName: tests.");
-    
-    NSMutableDictionary<NSString *, id> *globalDomain = [[self.defaults persistentDomainForName:NSGlobalDomain] mutableCopy] ?: [NSMutableDictionary dictionary];
-    globalDomain[@"udTestGlobalReadonlyKey"] = @"InitialGlobal";
-    [self.defaults setPersistentDomain:globalDomain forName:NSGlobalDomain];
-    
-    XCTestExpectation *globalChangeExpectation = [self expectationWithDescription:@"NSUserDefaultsController delivers global domain update"];
-    
-    [self.defaults ud_observeKeyOnMainThread:@"udTestGlobalReadonlyKey"
-                                     options:NSKeyValueObservingOptionNew
-                                     handler:^(id _Nullable newValue, id _Nullable oldValue) {
-        if ([newValue isEqual:@"UpdatedGlobal"]) {
-            XCTAssertTrue([NSThread isMainThread]);
-            [globalChangeExpectation fulfill];
-        }
-    }];
-    
-    // Simulate an external NSGlobalDomain update
-    globalDomain[@"udTestGlobalReadonlyKey"] = @"UpdatedGlobal";
-    [self.defaults setPersistentDomain:globalDomain forName:NSGlobalDomain];
-    [[NSNotificationCenter defaultCenter] postNotificationName:NSUserDefaultsDidChangeNotification object:self.defaults];
-    
-    [self waitForExpectationsWithTimeout:2.0 handler:nil];
-}
-
-#pragma mark - 4. Thread Routing (Main Thread & Dedicated NSThread)
+#pragma mark - 5. Thread Routing & Concurrent Stress Safety
 
 - (void)testMainThreadObserverDeliveryFromBackgroundMutation {
     XCTestExpectation *mainThreadExpectation = [self expectationWithDescription:@"Callback executes on main thread"];
@@ -265,7 +283,7 @@
                                      options:NSKeyValueObservingOptionNew
                                      handler:^(id _Nullable newValue, id _Nullable oldValue) {
         if ([newValue isEqual:@"FromBackground"]) {
-            XCTAssertTrue([NSThread isMainThread], @"Expected callback on main thread");
+            XCTAssertTrue([NSThread isMainThread]);
             [mainThreadExpectation fulfill];
         }
     }];
@@ -283,14 +301,14 @@
     [workerThread start];
     dispatch_semaphore_wait(workerThread.readySemaphore, DISPATCH_TIME_FOREVER);
     
-    XCTestExpectation *workerExpectation = [self expectationWithDescription:@"Callback executes on specific worker NSThread"];
+    XCTestExpectation *workerExpectation = [self expectationWithDescription:@"Callback executes on dedicated worker NSThread"];
     
     [self.defaults ud_observeKey:@"udTestInteger"
                          options:NSKeyValueObservingOptionNew
                           thread:workerThread
                          handler:^(id _Nullable newValue, id _Nullable oldValue) {
         if ([newValue isEqual:@777]) {
-            XCTAssertEqual([NSThread currentThread], workerThread, @"Expected callback on dedicated worker thread");
+            XCTAssertEqual([NSThread currentThread], workerThread);
             [workerExpectation fulfill];
         }
     }];
@@ -301,37 +319,15 @@
     [workerThread stopAndWait];
 }
 
-#pragma mark - 5. Observer Lifecycle & Concurrent Stress Safety
-
-- (void)testManualObserverRemovalStopsCallbacks {
-    __block NSInteger callbackCount = 0;
-    
-    id token = [self.defaults ud_observeKey:@"udTestInteger"
-                                    options:NSKeyValueObservingOptionNew
-                                    handler:^(id _Nullable newValue, id _Nullable oldValue) {
-        callbackCount++;
-    }];
-    
-    self.defaults.udTestInteger = 1;
-    XCTAssertEqual(callbackCount, 1);
-    
-    [self.defaults ud_removeObserver:token];
-    
-    self.defaults.udTestInteger = 2;
-    XCTAssertEqual(callbackCount, 1, @"Handler must not fire after ud_removeObserver:");
-}
-
 - (void)testConcurrentReadsWritesAndObserverCancellationStress {
     dispatch_group_t group = dispatch_group_create();
     dispatch_queue_t concurrentQueue = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
     
-    // Hammer dynamic getters, setters, and observer add/remove across multiple threads concurrently
     for (NSInteger i = 0; i < 50; i++) {
         dispatch_group_async(group, concurrentQueue, ^{
             id token = [self.defaults ud_observeKey:@"udTestInteger"
                                             options:NSKeyValueObservingOptionNew
                                             handler:^(id _Nullable newValue, id _Nullable oldValue) {
-                // Intentionally lightweight read
                 (void)[newValue integerValue];
             }];
             

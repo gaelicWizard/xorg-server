@@ -9,6 +9,15 @@
 #import "NSUserDefaults+DynamicProperties.h"
 #import <objc/runtime.h>
 
+// Executes a block synchronously on the main thread without deadlocking if already on the main thread.
+static inline void UDRunSyncOnMainThread(dispatch_block_t block) {
+    if ([NSThread isMainThread]) {
+        block();
+    } else {
+        dispatch_sync(dispatch_get_main_queue(), block);
+    }
+}
+
 // Helper container to map a selector to its underlying NSUserDefaults key, type, and readonly status
 @interface UDPropertyMetadata : NSObject
 @property (nonatomic, copy) NSString *key;
@@ -20,16 +29,120 @@
 @implementation UDPropertyMetadata
 @end
 
-// Self-cleaning KVO block observer token supporting:
-// 1. Direct NSUserDefaults observation for readwrite properties
-// 2. NSUserDefaultsController (`values.<key>`) observation for readonly global-domain properties
-// 3. Target NSThread delivery via `-performBlock:` (with safe fallback if target thread has exited)
+#pragma mark - Translating KVO Proxy (For Standard `-addObserver:forKeyPath:options:context:` Calls)
+
+// Interposes between `NSUserDefaultsController` (`values.<keyPath>`) and a standard KVO observer
+// registered on `NSUserDefaults` (`<keyPath>`), translating `keyPath` and `object` back so standard
+// `-observeValueForKeyPath:ofObject:change:context:` implementations work without modification.
+@interface UDKVOForwardingProxy : NSObject
+@property (nonatomic, unsafe_unretained) NSObject *externalObserver;
+@property (nonatomic, weak) NSUserDefaults *defaultsObject;
+@property (nonatomic, strong) NSUserDefaultsController *controller;
+@property (nonatomic, copy) NSString *originalKeyPath;
+@property (nonatomic, copy) NSString *controllerKeyPath;
+@property (nonatomic, assign, nullable) void *originalContext;
+@property (nonatomic, assign) BOOL isRegistered;
+@end
+
+@implementation UDKVOForwardingProxy
+
+static void *kUDKVOForwardingProxyContext = &kUDKVOForwardingProxyContext;
+
+- (instancetype)initWithObserver:(NSObject *)observer
+                  defaultsObject:(NSUserDefaults *)defaults
+                      controller:(NSUserDefaultsController *)controller
+                 originalKeyPath:(NSString *)keyPath
+                         options:(NSKeyValueObservingOptions)options
+                         context:(nullable void *)context {
+    self = [super init];
+    if (self) {
+        _externalObserver = observer;
+        _defaultsObject = defaults;
+        _controller = controller;
+        _originalKeyPath = [keyPath copy];
+        _controllerKeyPath = [NSString stringWithFormat:@"values.%@", keyPath];
+        _originalContext = context;
+        _isRegistered = YES;
+        
+        UDRunSyncOnMainThread(^{
+            [controller addObserver:self
+                         forKeyPath:self->_controllerKeyPath
+                            options:options
+                            context:kUDKVOForwardingProxyContext];
+        });
+    }
+    return self;
+}
+
+- (void)observeValueForKeyPath:(NSString *)keyPath
+                      ofObject:(id)object
+                        change:(NSDictionary<NSKeyValueChangeKey, id> *)change
+                       context:(void *)context {
+    if (context != kUDKVOForwardingProxyContext) {
+        [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+        return;
+    }
+    
+    NSObject *observer = nil;
+    NSUserDefaults *defaults = nil;
+    NSString *reportedKeyPath = nil;
+    void *reportedContext = NULL;
+    
+    @synchronized (self) {
+        if (!self.isRegistered) return;
+        observer = self.externalObserver;
+        defaults = self.defaultsObject;
+        reportedKeyPath = self.originalKeyPath;
+        reportedContext = self.originalContext;
+    }
+    
+    if (observer && defaults) {
+        [observer observeValueForKeyPath:reportedKeyPath
+                                ofObject:defaults
+                                  change:change
+                                 context:reportedContext];
+    }
+}
+
+- (void)invalidate {
+    NSUserDefaultsController *strongController = nil;
+    NSString *keyPathCopy = nil;
+    
+    @synchronized (self) {
+        if (!self.isRegistered) return;
+        self.isRegistered = NO;
+        self.externalObserver = nil;
+        strongController = self.controller;
+        keyPathCopy = self.controllerKeyPath;
+        self.controller = nil;
+    }
+    
+    if (!strongController || !keyPathCopy) return;
+    
+    dispatch_block_t removeBlock = ^{
+        [strongController removeObserver:self forKeyPath:keyPathCopy context:kUDKVOForwardingProxyContext];
+    };
+    
+    if ([NSThread isMainThread]) {
+        removeBlock();
+    } else {
+        dispatch_async(dispatch_get_main_queue(), removeBlock);
+    }
+}
+
+- (void)dealloc {
+    [self invalidate];
+}
+
+@end
+
+#pragma mark - Block Observer Token (Routed Through NSUserDefaultsController)
+
 @interface UDBlockObserverToken : NSObject
-@property (nonatomic, weak) id observedObject;
-@property (nonatomic, strong, nullable) NSUserDefaultsController *retainedController;
+@property (nonatomic, strong, nullable) NSUserDefaultsController *controller;
 @property (nonatomic, strong, nullable) NSThread *targetThread;
-@property (nonatomic, copy) NSString *keyPath;
-@property (nonatomic, copy) void (^handler)(id _Nullable newValue, id _Nullable oldValue);
+@property (nonatomic, copy) NSString *controllerKeyPath;
+@property (nonatomic, copy, nullable) void (^handler)(id _Nullable newValue, id _Nullable oldValue);
 @property (nonatomic, assign) BOOL isRegistered;
 @end
 
@@ -37,21 +150,25 @@
 
 static void *kUDBlockObserverContext = &kUDBlockObserverContext;
 
-- (instancetype)initWithObservedObject:(id)observedObject
-                    retainedController:(nullable NSUserDefaultsController *)controller
-                               keyPath:(NSString *)keyPath
-                               options:(NSKeyValueObservingOptions)options
-                          targetThread:(nullable NSThread *)targetThread
-                               handler:(void (^)(id _Nullable, id _Nullable))handler {
+- (instancetype)initWithController:(NSUserDefaultsController *)controller
+                           keyPath:(NSString *)keyPath
+                           options:(NSKeyValueObservingOptions)options
+                      targetThread:(nullable NSThread *)targetThread
+                           handler:(void (^)(id _Nullable, id _Nullable))handler {
     self = [super init];
     if (self) {
-        _observedObject = observedObject;
-        _retainedController = controller;
-        _keyPath = [keyPath copy];
+        _controller = controller;
+        _controllerKeyPath = [NSString stringWithFormat:@"values.%@", keyPath];
         _targetThread = targetThread;
         _handler = [handler copy];
         _isRegistered = YES;
-        [observedObject addObserver:self forKeyPath:_keyPath options:options context:kUDBlockObserverContext];
+        
+        UDRunSyncOnMainThread(^{
+            [controller addObserver:self
+                         forKeyPath:self->_controllerKeyPath
+                            options:options
+                            context:kUDBlockObserverContext];
+        });
     }
     return self;
 }
@@ -65,9 +182,15 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
         return;
     }
     
-    void (^handlerCopy)(id _Nullable, id _Nullable) = self.handler;
-    if (!handlerCopy) {
-        return;
+    void (^handlerCopy)(id _Nullable, id _Nullable) = nil;
+    NSThread *destinationThread = nil;
+    
+    @synchronized (self) {
+        if (!self.isRegistered || !self.handler) {
+            return;
+        }
+        handlerCopy = self.handler;
+        destinationThread = self.targetThread;
     }
     
     id newVal = change[NSKeyValueChangeNewKey];
@@ -76,9 +199,11 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
     id oldVal = change[NSKeyValueChangeOldKey];
     if (oldVal == [NSNull null]) oldVal = nil;
     
-    NSThread *destinationThread = self.targetThread;
     if (!destinationThread || [NSThread currentThread] == destinationThread) {
-        handlerCopy(newVal, oldVal);
+        @synchronized (self) {
+            if (!self.isRegistered) return;
+            handlerCopy(newVal, oldVal);
+        }
         return;
     }
     
@@ -86,7 +211,8 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
     // Note: Target NSThread must have a running NSRunLoop for -performBlock: to execute.
     if (!destinationThread.isFinished && !destinationThread.isCancelled) {
         [destinationThread performBlock:^{
-            if (self.isRegistered) {
+            @synchronized (self) {
+                if (!self.isRegistered) return;
                 handlerCopy(newVal, oldVal);
             }
         }];
@@ -94,14 +220,33 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
 }
 
 - (void)invalidate {
+    NSUserDefaultsController *strongController = nil;
+    NSString *keyPathCopy = nil;
+    
     @synchronized (self) {
-        if (self.isRegistered) {
-            [self.observedObject removeObserver:self forKeyPath:self.keyPath context:kUDBlockObserverContext];
-            self.isRegistered = NO;
-            self.handler = nil;
-            self.retainedController = nil;
-            self.targetThread = nil;
+        if (!self.isRegistered) {
+            return;
         }
+        self.isRegistered = NO;
+        self.handler = nil;
+        self.targetThread = nil;
+        strongController = self.controller;
+        keyPathCopy = self.controllerKeyPath;
+        self.controller = nil;
+    }
+    
+    if (!strongController || !keyPathCopy) {
+        return;
+    }
+    
+    dispatch_block_t removeBlock = ^{
+        [strongController removeObserver:self forKeyPath:keyPathCopy context:kUDBlockObserverContext];
+    };
+    
+    if ([NSThread isMainThread]) {
+        removeBlock();
+    } else {
+        dispatch_async(dispatch_get_main_queue(), removeBlock);
     }
 }
 
@@ -111,8 +256,8 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
 
 @end
 
-// Proxy object used during `-ud_registerDefaultsUsingBlock:` so callers can set typed
-// properties on `NSUserDefaults *` while capturing keys and values into a dictionary.
+#pragma mark - Typed Default Registration Proxy
+
 @interface UDDefaultsRegistrationProxy : NSProxy
 @property (nonatomic, strong) NSMutableDictionary<NSString *, id> *capturedDefaults;
 @end
@@ -206,29 +351,133 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
 
 @implementation NSUserDefaults (DynamicProperties)
 
+static void uds_swizzleMethod(Class cls, SEL originalSEL, SEL swizzledSEL) {
+    Method originalMethod = class_getInstanceMethod(cls, originalSEL);
+    Method swizzledMethod = class_getInstanceMethod(cls, swizzledSEL);
+    BOOL didAdd = class_addMethod(cls,
+                                  originalSEL,
+                                  method_getImplementation(swizzledMethod),
+                                  method_getTypeEncoding(swizzledMethod));
+    if (didAdd) {
+        class_replaceMethod(cls,
+                            swizzledSEL,
+                            method_getImplementation(originalMethod),
+                            method_getTypeEncoding(originalMethod));
+    } else {
+        method_exchangeImplementations(originalMethod, swizzledMethod);
+    }
+}
+
 + (void)load {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        Class metaClass = object_getClass(self); // +resolveInstanceMethod: is a class method
-        SEL originalSEL = @selector(resolveInstanceMethod:);
-        SEL swizzledSEL = @selector(ud_resolveInstanceMethod:);
+        // 1. Swizzle +resolveInstanceMethod: on the metaclass for dynamic property synthesis
+        Class metaClass = object_getClass(self);
+        uds_swizzleMethod(metaClass, @selector(resolveInstanceMethod:), @selector(ud_resolveInstanceMethod:));
         
-        Method originalMethod = class_getClassMethod(self, originalSEL);
-        Method swizzledMethod = class_getClassMethod(self, swizzledSEL);
-        
-        BOOL didAdd = class_addMethod(metaClass,
-                                      originalSEL,
-                                      method_getImplementation(swizzledMethod),
-                                      method_getTypeEncoding(swizzledMethod));
-        if (didAdd) {
-            class_replaceMethod(metaClass,
-                                swizzledSEL,
-                                method_getImplementation(originalMethod),
-                                method_getTypeEncoding(originalMethod));
-        } else {
-            method_exchangeImplementations(originalMethod, swizzledMethod);
-        }
+        // 2. Swizzle KVO registration/removal methods on NSUserDefaults so dynamic keys
+        // transparently route through NSUserDefaultsController
+        uds_swizzleMethod(self, @selector(addObserver:forKeyPath:options:context:), @selector(ud_addObserver:forKeyPath:options:context:));
+        uds_swizzleMethod(self, @selector(removeObserver:forKeyPath:), @selector(ud_removeObserver:forKeyPath:));
+        uds_swizzleMethod(self, @selector(removeObserver:forKeyPath:context:), @selector(ud_removeObserver:forKeyPath:context:));
     });
+}
+
+#pragma mark - Swizzled Standard KVO Forwarding to NSUserDefaultsController
+
+- (NSMutableArray<UDKVOForwardingProxy *> *)ud_forwardingProxies {
+    static const void *kForwardingProxiesKey = &kForwardingProxiesKey;
+    @synchronized (self) {
+        NSMutableArray<UDKVOForwardingProxy *> *proxies = objc_getAssociatedObject(self, kForwardingProxiesKey);
+        if (!proxies) {
+            proxies = [NSMutableArray array];
+            objc_setAssociatedObject(self, kForwardingProxiesKey, proxies, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        return proxies;
+    }
+}
+
+- (BOOL)ud_shouldForwardKeyPathToController:(NSString *)keyPath {
+    if (keyPath.length == 0) return NO;
+    // Match root key (supports both "username" and nested key paths like "username.length")
+    NSRange dotRange = [keyPath rangeOfString:@"."];
+    NSString *rootKey = (dotRange.location != NSNotFound) ? [keyPath substringToIndex:dotRange.location] : keyPath;
+    return [[NSUserDefaults ud_allDynamicKeys] containsObject:rootKey];
+}
+
+- (void)ud_addObserver:(NSObject *)observer
+            forKeyPath:(NSString *)keyPath
+               options:(NSKeyValueObservingOptions)options
+               context:(nullable void *)context {
+    if ([self ud_shouldForwardKeyPathToController:keyPath]) {
+        NSRange dotRange = [keyPath rangeOfString:@"."];
+        NSString *rootKey = (dotRange.location != NSNotFound) ? [keyPath substringToIndex:dotRange.location] : keyPath;
+        if ([[NSUserDefaults ud_readonlyGlobalOnlyKeys] containsObject:rootKey]) {
+            [self ud_ensureGlobalEnforcementObserverRegistered];
+            [self ud_purgeAppDomainOverrideIfPresentForKey:rootKey];
+        }
+        
+        NSUserDefaultsController *controller = [self ud_defaultsController];
+        UDKVOForwardingProxy *proxy = [[UDKVOForwardingProxy alloc] initWithObserver:observer
+                                                                      defaultsObject:self
+                                                                          controller:controller
+                                                                     originalKeyPath:keyPath
+                                                                             options:options
+                                                                             context:context];
+        NSMutableArray<UDKVOForwardingProxy *> *proxies = [self ud_forwardingProxies];
+        @synchronized (proxies) {
+            [proxies addObject:proxy];
+        }
+        return;
+    }
+    
+    [self ud_addObserver:observer forKeyPath:keyPath options:options context:context];
+}
+
+- (void)ud_removeObserver:(NSObject *)observer forKeyPath:(NSString *)keyPath {
+    if ([self ud_shouldForwardKeyPathToController:keyPath]) {
+        [self ud_removeForwardingProxyForObserver:observer keyPath:keyPath matchContext:NO context:NULL];
+        return;
+    }
+    [self ud_removeObserver:observer forKeyPath:keyPath];
+}
+
+- (void)ud_removeObserver:(NSObject *)observer forKeyPath:(NSString *)keyPath context:(nullable void *)context {
+    if ([self ud_shouldForwardKeyPathToController:keyPath]) {
+        [self ud_removeForwardingProxyForObserver:observer keyPath:keyPath matchContext:YES context:context];
+        return;
+    }
+    [self ud_removeObserver:observer forKeyPath:keyPath context:context];
+}
+
+- (void)ud_removeForwardingProxyForObserver:(NSObject *)observer
+                                    keyPath:(NSString *)keyPath
+                               matchContext:(BOOL)matchContext
+                                    context:(nullable void *)context {
+    UDKVOForwardingProxy *matchedProxy = nil;
+    NSMutableArray<UDKVOForwardingProxy *> *proxies = [self ud_forwardingProxies];
+    @synchronized (proxies) {
+        // Match in reverse order (LIFO) consistent with Foundation's KVO removal semantics
+        for (NSInteger i = (NSInteger)proxies.count - 1; i >= 0; i--) {
+            UDKVOForwardingProxy *candidate = proxies[(NSUInteger)i];
+            if (candidate.externalObserver == observer &&
+                [candidate.originalKeyPath isEqualToString:keyPath] &&
+                (!matchContext || candidate.originalContext == context)) {
+                matchedProxy = candidate;
+                [proxies removeObjectAtIndex:(NSUInteger)i];
+                break;
+            }
+        }
+    }
+    
+    if (matchedProxy) {
+        [matchedProxy invalidate];
+    } else {
+        // Throw standard NSRangeException if no matching registration exists, matching Foundation behavior
+        [NSException raise:NSRangeException
+                    format:@"Cannot remove an observer <%@ %p> for the key path "%@" from <%@ %p> because it is not registered as an observer.",
+                           observer.class, observer, keyPath, self.class, self];
+    }
 }
 
 #pragma mark - Global-Domain-Only (Readonly Property) Enforcement
@@ -239,38 +488,27 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
     
     [self ud_ensureGlobalEnforcementObserverRegistered];
     for (NSString *key in readonlyKeys) {
-        [self ud_purgeAppDomainOverrideIfPresentForKey:key notifyKVO:YES];
+        [self ud_purgeAppDomainOverrideIfPresentForKey:key];
     }
 }
 
 /// Checks if `key` exists specifically in the application's persistent domain
 /// (ignoring NSGlobalDomain and NSRegistrationDomain). If found, removes it so
 /// subsequent reads fall through cleanly to NSGlobalDomain.
-- (void)ud_purgeAppDomainOverrideIfPresentForKey:(NSString *)key notifyKVO:(BOOL)notifyKVO {
+- (void)ud_purgeAppDomainOverrideIfPresentForKey:(NSString *)key {
     NSString *bundleID = [[NSBundle mainBundle] bundleIdentifier];
     if (bundleID.length == 0) return;
     
-    NSDictionary<NSString *, id> *appDomain = [self persistentDomainForName:bundleID];
-    if (appDomain[key] != nil) {
-        if (notifyKVO) {
-            [self willChangeValueForKey:key];
-            [self removeObjectForKey:key];
-            [self didChangeValueForKey:key];
-        } else {
+    @synchronized (self) {
+        NSDictionary<NSString *, id> *appDomain = [self persistentDomainForName:bundleID];
+        if (appDomain[key] != nil) {
             [self removeObjectForKey:key];
         }
     }
 }
 
-/// Registers a targeted observer when readonly (NSGlobalDomain-only) properties exist,
-/// catching external writes (e.g. `defaults write <bundleID> <key> ...` or direct `setObject:forKey:`)
-/// and immediately stripping them from the app domain.
 - (void)ud_ensureGlobalEnforcementObserverRegistered {
     static const void *kGlobalObserverTokenKey = &kGlobalObserverTokenKey;
-    if (objc_getAssociatedObject(self, kGlobalObserverTokenKey)) {
-        return;
-    }
-    
     @synchronized (self) {
         if (objc_getAssociatedObject(self, kGlobalObserverTokenKey)) {
             return;
@@ -285,7 +523,7 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
             if (!strongSelf) return;
             
             for (NSString *key in [NSUserDefaults ud_readonlyGlobalOnlyKeys]) {
-                [strongSelf ud_purgeAppDomainOverrideIfPresentForKey:key notifyKVO:YES];
+                [strongSelf ud_purgeAppDomainOverrideIfPresentForKey:key];
             }
         }];
         
@@ -293,7 +531,7 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
     }
 }
 
-#pragma mark - Convenience KVO Block Observation (Auto-Retained & Thread-Routed)
+#pragma mark - Convenience KVO Block Observation (Auto-Retained & Controller-Backed)
 
 - (NSMutableSet<UDBlockObserverToken *> *)ud_storedObserverTokens {
     static const void *kStoredObserverTokensKey = &kStoredObserverTokensKey;
@@ -307,18 +545,24 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
     }
 }
 
-/// Returns the shared NSUserDefaultsController for standardUserDefaults, or a dedicated
-/// associated NSUserDefaultsController when observing a custom suite instance.
 - (NSUserDefaultsController *)ud_defaultsController {
     if (self == [NSUserDefaults standardUserDefaults]) {
-        return [NSUserDefaultsController sharedUserDefaultsController];
+        __block NSUserDefaultsController *sharedController = nil;
+        UDRunSyncOnMainThread(^{
+            sharedController = [NSUserDefaultsController sharedUserDefaultsController];
+        });
+        return sharedController;
     }
     
     static const void *kAssociatedControllerKey = &kAssociatedControllerKey;
     @synchronized (self) {
         NSUserDefaultsController *controller = objc_getAssociatedObject(self, kAssociatedControllerKey);
         if (!controller) {
-            controller = [[NSUserDefaultsController alloc] initWithDefaults:self initialValues:nil];
+            __block NSUserDefaultsController *createdController = nil;
+            UDRunSyncOnMainThread(^{
+                createdController = [[NSUserDefaultsController alloc] initWithDefaults:self initialValues:nil];
+            });
+            controller = createdController;
             objc_setAssociatedObject(self, kAssociatedControllerKey, controller, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         return controller;
@@ -329,31 +573,17 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
             options:(NSKeyValueObservingOptions)options
              thread:(nullable NSThread *)targetThread
             handler:(void (^)(id _Nullable newValue, id _Nullable oldValue))handler {
-    BOOL isReadonlyGlobalKey = [[NSUserDefaults ud_readonlyGlobalOnlyKeys] containsObject:key];
-    UDBlockObserverToken *token = nil;
-    
-    if (isReadonlyGlobalKey) {
-        // Ensure app-domain overrides are purged and watched so NSUserDefaultsController
-        // surfaces the NSGlobalDomain value on initial read and external changes.
+    if ([[NSUserDefaults ud_readonlyGlobalOnlyKeys] containsObject:key]) {
         [self ud_ensureGlobalEnforcementObserverRegistered];
-        [self ud_purgeAppDomainOverrideIfPresentForKey:key notifyKVO:NO];
-        
-        NSUserDefaultsController *controller = [self ud_defaultsController];
-        NSString *controllerKeyPath = [NSString stringWithFormat:@"values.%@", key];
-        token = [[UDBlockObserverToken alloc] initWithObservedObject:controller
-                                                  retainedController:controller
-                                                             keyPath:controllerKeyPath
-                                                             options:options
-                                                        targetThread:targetThread
-                                                             handler:handler];
-    } else {
-        token = [[UDBlockObserverToken alloc] initWithObservedObject:self
-                                                  retainedController:nil
-                                                             keyPath:key
-                                                             options:options
-                                                        targetThread:targetThread
-                                                             handler:handler];
+        [self ud_purgeAppDomainOverrideIfPresentForKey:key];
     }
+    
+    NSUserDefaultsController *controller = [self ud_defaultsController];
+    UDBlockObserverToken *token = [[UDBlockObserverToken alloc] initWithController:controller
+                                                                           keyPath:key
+                                                                           options:options
+                                                                      targetThread:targetThread
+                                                                           handler:handler];
     
     NSMutableSet<UDBlockObserverToken *> *tokens = [self ud_storedObserverTokens];
     @synchronized (tokens) {
@@ -411,7 +641,6 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
     UDDefaultsRegistrationProxy *proxy = [[UDDefaultsRegistrationProxy alloc] init];
     block((NSUserDefaults *)proxy);
     
-    // Strip any readonly (NSGlobalDomain-only) keys so NSRegistrationDomain never shadows NSGlobalDomain
     for (NSString *readonlyKey in [NSUserDefaults ud_readonlyGlobalOnlyKeys]) {
         [proxy.capturedDefaults removeObjectForKey:readonlyKey];
     }
@@ -423,9 +652,8 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
 
 - (void)ud_resetValueForKey:(NSString *)key {
     if (!key) return;
-    [self willChangeValueForKey:key];
+    // NSUserDefaultsController automatically fires KVO on `values.<key>` when the key is removed
     [self removeObjectForKey:key];
-    [self didChangeValueForKey:key];
 }
 
 - (void)ud_resetAllDynamicProperties {
@@ -434,7 +662,7 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
     }
 }
 
-#pragma mark - Dynamic C-Function Accessors with KVO (`self` is NSUserDefaults *)
+#pragma mark - Dynamic C-Function Accessors (No Manual KVO Boilerplate Needed)
 
 static inline UDPropertyMetadata *MetadataForSelector(SEL _cmd) {
     return [NSUserDefaults ud_selectorMap][NSStringFromSelector(_cmd)];
@@ -444,85 +672,75 @@ static inline NSString *PrepareRead(NSUserDefaults *self, SEL _cmd) {
     UDPropertyMetadata *meta = MetadataForSelector(_cmd);
     if (meta.isReadonly) {
         [self ud_ensureGlobalEnforcementObserverRegistered];
-        [self ud_purgeAppDomainOverrideIfPresentForKey:meta.key notifyKVO:NO];
+        [self ud_purgeAppDomainOverrideIfPresentForKey:meta.key];
     }
     return meta.key;
 }
 
 // Objects (@)
 static id udObjectGetter(NSUserDefaults *self, SEL _cmd) {
-    NSString *key = PrepareRead(self, _cmd);
-    return [self objectForKey:key];
+    return [self objectForKey:PrepareRead(self, _cmd)];
 }
 static void udObjectSetter(NSUserDefaults *self, SEL _cmd, id value) {
     NSString *key = MetadataForSelector(_cmd).key;
-    [self willChangeValueForKey:key];
     if (value) [self setObject:value forKey:key];
     else       [self removeObjectForKey:key];
-    [self didChangeValueForKey:key];
 }
 
 // BOOL (B on 64-bit macOS)
 static BOOL udBoolGetter(NSUserDefaults *self, SEL _cmd) {
-    NSString *key = PrepareRead(self, _cmd);
-    return [self boolForKey:key];
+    return [self boolForKey:PrepareRead(self, _cmd)];
 }
 static void udBoolSetter(NSUserDefaults *self, SEL _cmd, BOOL value) {
-    NSString *key = MetadataForSelector(_cmd).key;
-    [self willChangeValueForKey:key];
-    [self setBool:value forKey:key];
-    [self didChangeValueForKey:key];
+    [self setBool:value forKey:MetadataForSelector(_cmd).key];
 }
 
 // int / 32-bit integers (i)
 static int udIntGetter(NSUserDefaults *self, SEL _cmd) {
-    NSString *key = PrepareRead(self, _cmd);
-    return (int)[self integerForKey:key];
+    return (int)[self integerForKey:PrepareRead(self, _cmd)];
 }
 static void udIntSetter(NSUserDefaults *self, SEL _cmd, int value) {
-    NSString *key = MetadataForSelector(_cmd).key;
-    [self willChangeValueForKey:key];
-    [self setInteger:value forKey:key];
-    [self didChangeValueForKey:key];
+    [self setInteger:value forKey:MetadataForSelector(_cmd).key];
 }
 
 // NSInteger / long / 64-bit integers (q)
 static NSInteger udIntegerGetter(NSUserDefaults *self, SEL _cmd) {
-    NSString *key = PrepareRead(self, _cmd);
-    return [self integerForKey:key];
+    return [self integerForKey:PrepareRead(self, _cmd)];
 }
 static void udIntegerSetter(NSUserDefaults *self, SEL _cmd, NSInteger value) {
-    NSString *key = MetadataForSelector(_cmd).key;
-    [self willChangeValueForKey:key];
-    [self setInteger:value forKey:key];
-    [self didChangeValueForKey:key];
+    [self setInteger:value forKey:MetadataForSelector(_cmd).key];
 }
 
 // float (f)
 static float udFloatGetter(NSUserDefaults *self, SEL _cmd) {
-    NSString *key = PrepareRead(self, _cmd);
-    return [self floatForKey:key];
+    return [self floatForKey:PrepareRead(self, _cmd)];
 }
 static void udFloatSetter(NSUserDefaults *self, SEL _cmd, float value) {
-    NSString *key = MetadataForSelector(_cmd).key;
-    [self willChangeValueForKey:key];
-    [self setFloat:value forKey:key];
-    [self didChangeValueForKey:key];
+    [self setFloat:value forKey:MetadataForSelector(_cmd).key];
 }
 
 // double / CGFloat (d)
 static double udDoubleGetter(NSUserDefaults *self, SEL _cmd) {
-    NSString *key = PrepareRead(self, _cmd);
-    return [self doubleForKey:key];
+    return [self doubleForKey:PrepareRead(self, _cmd)];
 }
 static void udDoubleSetter(NSUserDefaults *self, SEL _cmd, double value) {
-    NSString *key = MetadataForSelector(_cmd).key;
-    [self willChangeValueForKey:key];
-    [self setDouble:value forKey:key];
-    [self didChangeValueForKey:key];
+    [self setDouble:value forKey:MetadataForSelector(_cmd).key];
 }
 
 #pragma mark - Property Introspection
+
++ (NSSet<NSString *> *)ud_allDynamicKeys {
+    static NSSet<NSString *> *allKeys = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        NSMutableSet<NSString *> *set = [NSMutableSet set];
+        for (UDPropertyMetadata *meta in [self ud_selectorMap].allValues) {
+            [set addObject:meta.key];
+        }
+        allKeys = [set copy];
+    });
+    return allKeys;
+}
 
 + (NSSet<NSString *> *)ud_readonlyGlobalOnlyKeys {
     static NSSet<NSString *> *readonlyKeys = nil;
@@ -560,13 +778,11 @@ static void udDoubleSetter(NSUserDefaults *self, SEL _cmd, double value) {
     dispatch_once(&onceToken, ^{
         NSMutableDictionary<NSString *, UDPropertyMetadata *> *map = [NSMutableDictionary dictionary];
         unsigned int propCount = 0;
-        // Finds ALL properties declared on NSUserDefaults across ALL categories
         objc_property_t *properties = class_copyPropertyList(self, &propCount);
         
         for (unsigned int i = 0; i < propCount; i++) {
             objc_property_t prop = properties[i];
             
-            // Skip any built-in NSUserDefaults properties that already have real methods
             NSString *propName = @(property_getName(prop));
             char *customGetter = property_copyAttributeValue(prop, "G");
             NSString *getterName = customGetter ? @(customGetter) : propName;

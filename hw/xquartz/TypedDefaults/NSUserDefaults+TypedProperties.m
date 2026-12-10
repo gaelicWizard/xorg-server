@@ -202,6 +202,101 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
     });
 }
 
+#pragma mark - Global-Domain-Only (Off-Limits) Key Enforcement
+
+- (NSMutableSet<NSString *> *)ud_globalOnlyKeysSet {
+    static const void *kGlobalOnlyKeysSetKey = &kGlobalOnlyKeysSetKey;
+    @synchronized (self) {
+        NSMutableSet<NSString *> *set = objc_getAssociatedObject(self, kGlobalOnlyKeysSetKey);
+        if (!set) {
+            set = [NSMutableSet set];
+            objc_setAssociatedObject(self, kGlobalOnlyKeysSetKey, set, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        return set;
+    }
+}
+
+- (void)ud_enforceGlobalDomainOnlyForKey:(NSString *)key {
+    if (key.length == 0) return;
+    
+    NSMutableSet<NSString *> *set = [self ud_globalOnlyKeysSet];
+    @synchronized (set) {
+        [set addObject:key];
+    }
+    
+    [self ud_ensureGlobalEnforcementObserverRegistered];
+    [self ud_purgeAppDomainOverrideIfPresentForKey:key notifyKVO:YES];
+}
+
+- (void)ud_stopEnforcingGlobalDomainOnlyForKey:(NSString *)key {
+    if (key.length == 0) return;
+    NSMutableSet<NSString *> *set = [self ud_globalOnlyKeysSet];
+    @synchronized (set) {
+        [set removeObject:key];
+    }
+}
+
+- (BOOL)ud_isGlobalDomainOnlyKey:(NSString *)key {
+    if (key.length == 0) return NO;
+    NSMutableSet<NSString *> *set = [self ud_globalOnlyKeysSet];
+    @synchronized (set) {
+        return [set containsObject:key];
+    }
+}
+
+/// Checks if `key` exists specifically in the application's persistent domain
+/// (ignoring NSGlobalDomain and NSRegistrationDomain). If found, removes it so
+/// subsequent reads fall through cleanly to NSGlobalDomain.
+- (void)ud_purgeAppDomainOverrideIfPresentForKey:(NSString *)key notifyKVO:(BOOL)notifyKVO {
+    NSString *bundleID = [[NSBundle mainBundle] bundleIdentifier];
+    if (bundleID.length == 0) return;
+    
+    NSDictionary<NSString *, id> *appDomain = [self persistentDomainForName:bundleID];
+    if (appDomain[key] != nil) {
+        if (notifyKVO) {
+            [self willChangeValueForKey:key];
+            [self removeObjectForKey:key];
+            [self didChangeValueForKey:key];
+        } else {
+            [self removeObjectForKey:key];
+        }
+    }
+}
+
+/// Registers a targeted observer solely when one or more keys are marked off-limits,
+/// catching external writes (e.g. `defaults write <bundleID> <key> ...` or direct `setObject:forKey:`)
+/// and immediately stripping them from the app domain.
+- (void)ud_ensureGlobalEnforcementObserverRegistered {
+    static const void *kGlobalObserverTokenKey = &kGlobalObserverTokenKey;
+    @synchronized (self) {
+        if (objc_getAssociatedObject(self, kGlobalObserverTokenKey)) {
+            return;
+        }
+        
+        __weak typeof(self) weakSelf = self;
+        id token = [[NSNotificationCenter defaultCenter] addObserverForName:NSUserDefaultsDidChangeNotification
+                                                                   object:self
+                                                                    queue:nil
+                                                               usingBlock:^(NSNotification * _Nonnull note) {
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf) return;
+            
+            NSArray<NSString *> *enforcedKeys = nil;
+            NSMutableSet<NSString *> *set = [strongSelf ud_globalOnlyKeysSet];
+            @synchronized (set) {
+                if (set.count == 0) return;
+                enforcedKeys = [set allObjects];
+            }
+            
+            for (NSString *key in enforcedKeys) {
+                [strongSelf ud_purgeAppDomainOverrideIfPresentForKey:key notifyKVO:YES];
+            }
+        }];
+        
+        objc_setAssociatedObject(self, kGlobalObserverTokenKey, token, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
+
 #pragma mark - Convenience KVO Block Observation
 
 - (id)ud_observeKey:(NSString *)key
@@ -225,6 +320,15 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
     if (!block) return;
     UDDefaultsRegistrationProxy *proxy = [[UDDefaultsRegistrationProxy alloc] init];
     block((NSUserDefaults *)proxy);
+    
+    // Strip any global-only off-limits keys so NSRegistrationDomain never shadows NSGlobalDomain
+    NSMutableSet<NSString *> *enforcedSet = [self ud_globalOnlyKeysSet];
+    @synchronized (enforcedSet) {
+        for (NSString *offLimitsKey in enforcedSet) {
+            [proxy.capturedDefaults removeObjectForKey:offLimitsKey];
+        }
+    }
+    
     if (proxy.capturedDefaults.count > 0) {
         [self registerDefaults:proxy.capturedDefaults];
     }
@@ -253,12 +357,24 @@ static inline NSString *KeyForSelector(SEL _cmd) {
     return [NSUserDefaults ud_selectorMap][NSStringFromSelector(_cmd)].key;
 }
 
+static inline void PrepareGlobalOnlyRead(NSUserDefaults *self, NSString *key) {
+    if ([self ud_isGlobalDomainOnlyKey:key]) {
+        [self ud_purgeAppDomainOverrideIfPresentForKey:key notifyKVO:NO];
+    }
+}
+
 // Objects (@)
 static id udObjectGetter(NSUserDefaults *self, SEL _cmd) {
-    return [self objectForKey:KeyForSelector(_cmd)];
+    NSString *key = KeyForSelector(_cmd);
+    PrepareGlobalOnlyRead(self, key);
+    return [self objectForKey:key];
 }
 static void udObjectSetter(NSUserDefaults *self, SEL _cmd, id value) {
     NSString *key = KeyForSelector(_cmd);
+    if ([self ud_isGlobalDomainOnlyKey:key]) {
+        [self ud_purgeAppDomainOverrideIfPresentForKey:key notifyKVO:YES];
+        return;
+    }
     [self willChangeValueForKey:key];
     if (value) [self setObject:value forKey:key];
     else       [self removeObjectForKey:key];
@@ -267,10 +383,16 @@ static void udObjectSetter(NSUserDefaults *self, SEL _cmd, id value) {
 
 // BOOL (B on 64-bit macOS)
 static BOOL udBoolGetter(NSUserDefaults *self, SEL _cmd) {
-    return [self boolForKey:KeyForSelector(_cmd)];
+    NSString *key = KeyForSelector(_cmd);
+    PrepareGlobalOnlyRead(self, key);
+    return [self boolForKey:key];
 }
 static void udBoolSetter(NSUserDefaults *self, SEL _cmd, BOOL value) {
     NSString *key = KeyForSelector(_cmd);
+    if ([self ud_isGlobalDomainOnlyKey:key]) {
+        [self ud_purgeAppDomainOverrideIfPresentForKey:key notifyKVO:YES];
+        return;
+    }
     [self willChangeValueForKey:key];
     [self setBool:value forKey:key];
     [self didChangeValueForKey:key];
@@ -278,10 +400,16 @@ static void udBoolSetter(NSUserDefaults *self, SEL _cmd, BOOL value) {
 
 // int / 32-bit integers (i)
 static int udIntGetter(NSUserDefaults *self, SEL _cmd) {
-    return (int)[self integerForKey:KeyForSelector(_cmd)];
+    NSString *key = KeyForSelector(_cmd);
+    PrepareGlobalOnlyRead(self, key);
+    return (int)[self integerForKey:key];
 }
 static void udIntSetter(NSUserDefaults *self, SEL _cmd, int value) {
     NSString *key = KeyForSelector(_cmd);
+    if ([self ud_isGlobalDomainOnlyKey:key]) {
+        [self ud_purgeAppDomainOverrideIfPresentForKey:key notifyKVO:YES];
+        return;
+    }
     [self willChangeValueForKey:key];
     [self setInteger:value forKey:key];
     [self didChangeValueForKey:key];
@@ -289,10 +417,16 @@ static void udIntSetter(NSUserDefaults *self, SEL _cmd, int value) {
 
 // NSInteger / long / 64-bit integers (q)
 static NSInteger udIntegerGetter(NSUserDefaults *self, SEL _cmd) {
-    return [self integerForKey:KeyForSelector(_cmd)];
+    NSString *key = KeyForSelector(_cmd);
+    PrepareGlobalOnlyRead(self, key);
+    return [self integerForKey:key];
 }
 static void udIntegerSetter(NSUserDefaults *self, SEL _cmd, NSInteger value) {
     NSString *key = KeyForSelector(_cmd);
+    if ([self ud_isGlobalDomainOnlyKey:key]) {
+        [self ud_purgeAppDomainOverrideIfPresentForKey:key notifyKVO:YES];
+        return;
+    }
     [self willChangeValueForKey:key];
     [self setInteger:value forKey:key];
     [self didChangeValueForKey:key];
@@ -300,10 +434,16 @@ static void udIntegerSetter(NSUserDefaults *self, SEL _cmd, NSInteger value) {
 
 // float (f)
 static float udFloatGetter(NSUserDefaults *self, SEL _cmd) {
-    return [self floatForKey:KeyForSelector(_cmd)];
+    NSString *key = KeyForSelector(_cmd);
+    PrepareGlobalOnlyRead(self, key);
+    return [self floatForKey:key];
 }
 static void udFloatSetter(NSUserDefaults *self, SEL _cmd, float value) {
     NSString *key = KeyForSelector(_cmd);
+    if ([self ud_isGlobalDomainOnlyKey:key]) {
+        [self ud_purgeAppDomainOverrideIfPresentForKey:key notifyKVO:YES];
+        return;
+    }
     [self willChangeValueForKey:key];
     [self setFloat:value forKey:key];
     [self didChangeValueForKey:key];
@@ -311,10 +451,16 @@ static void udFloatSetter(NSUserDefaults *self, SEL _cmd, float value) {
 
 // double / CGFloat (d)
 static double udDoubleGetter(NSUserDefaults *self, SEL _cmd) {
-    return [self doubleForKey:KeyForSelector(_cmd)];
+    NSString *key = KeyForSelector(_cmd);
+    PrepareGlobalOnlyRead(self, key);
+    return [self doubleForKey:key];
 }
 static void udDoubleSetter(NSUserDefaults *self, SEL _cmd, double value) {
     NSString *key = KeyForSelector(_cmd);
+    if ([self ud_isGlobalDomainOnlyKey:key]) {
+        [self ud_purgeAppDomainOverrideIfPresentForKey:key notifyKVO:YES];
+        return;
+    }
     [self willChangeValueForKey:key];
     [self setDouble:value forKey:key];
     [self didChangeValueForKey:key];

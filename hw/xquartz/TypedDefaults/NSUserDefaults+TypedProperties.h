@@ -27,15 +27,27 @@ NS_ASSUME_NONNULL_BEGIN
 /// Registers default values for dynamic properties using a temporary defaults proxy block.
 /// Inside the block, assign values directly to the typed properties on `defaults`
 /// (e.g., `defaults.windowOpacity = 0.95;`) instead of building an untyped dictionary.
-/// Only keys assigned inside the block are passed to `-registerDefaults:`.
+/// Only keys assigned inside the block (and not marked as global-only) are passed to `-registerDefaults:`.
 - (void)ud_registerDefaultsUsingBlock:(void (NS_NOESCAPE ^)(NSUserDefaults *defaults))block;
 
-/// Resets a specific dynamic property key back to its registered default value
+/// Resets a specific dynamic property key back to its registered/global default value
 /// (by removing its override from the application domain and firing KVO notifications).
 - (void)ud_resetValueForKey:(NSString *)key;
 
-/// Resets all dynamic properties declared across categories back to their registered default values.
+/// Resets all dynamic properties declared across categories back to their registered/global default values.
 - (void)ud_resetAllDynamicProperties;
+
+/// Marks a key as off-limits in the application domain so it always falls through to NSGlobalDomain.
+/// Immediately removes any existing application-domain override for `key`, ignores future writes
+/// via dynamic setters or `-ud_registerDefaultsUsingBlock:`, and clears the key whenever
+/// it is read or if `NSUserDefaultsDidChangeNotification` detects it in the app domain.
+- (void)ud_enforceGlobalDomainOnlyForKey:(NSString *)key;
+
+/// Removes a key from the global-domain-only off-limits list.
+- (void)ud_stopEnforcingGlobalDomainOnlyForKey:(NSString *)key;
+
+/// Returns YES if `key` is currently restricted to NSGlobalDomain.
+- (BOOL)ud_isGlobalDomainOnlyKey:(NSString *)key;
 
 @end
 

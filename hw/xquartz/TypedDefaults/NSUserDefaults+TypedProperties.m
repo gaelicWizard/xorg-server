@@ -20,9 +20,11 @@
 @implementation UDPropertyMetadata
 @end
 
-// Self-cleaning KVO block observer token
+// Self-cleaning KVO block observer token supporting both direct NSUserDefaults observation
+// and NSUserDefaultsController (`values.<key>`) observation for readonly global-domain properties.
 @interface UDBlockObserverToken : NSObject
-@property (nonatomic, weak) NSUserDefaults *target;
+@property (nonatomic, weak) id observedObject;
+@property (nonatomic, strong, nullable) NSUserDefaultsController *retainedController;
 @property (nonatomic, copy) NSString *keyPath;
 @property (nonatomic, copy) void (^handler)(id _Nullable newValue, id _Nullable oldValue);
 @property (nonatomic, assign) BOOL isRegistered;
@@ -32,17 +34,19 @@
 
 static void *kUDBlockObserverContext = &kUDBlockObserverContext;
 
-- (instancetype)initWithTarget:(NSUserDefaults *)target
-                       keyPath:(NSString *)keyPath
-                       options:(NSKeyValueObservingOptions)options
-                       handler:(void (^)(id _Nullable, id _Nullable))handler {
+- (instancetype)initWithObservedObject:(id)observedObject
+                    retainedController:(nullable NSUserDefaultsController *)controller
+                               keyPath:(NSString *)keyPath
+                               options:(NSKeyValueObservingOptions)options
+                               handler:(void (^)(id _Nullable, id _Nullable))handler {
     self = [super init];
     if (self) {
-        _target = target;
+        _observedObject = observedObject;
+        _retainedController = controller;
         _keyPath = [keyPath copy];
         _handler = [handler copy];
         _isRegistered = YES;
-        [target addObserver:self forKeyPath:_keyPath options:options context:kUDBlockObserverContext];
+        [observedObject addObserver:self forKeyPath:_keyPath options:options context:kUDBlockObserverContext];
     }
     return self;
 }
@@ -70,9 +74,10 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
 - (void)invalidate {
     @synchronized (self) {
         if (self.isRegistered) {
-            [self.target removeObserver:self forKeyPath:self.keyPath context:kUDBlockObserverContext];
+            [self.observedObject removeObserver:self forKeyPath:self.keyPath context:kUDBlockObserverContext];
             self.isRegistered = NO;
             self.handler = nil;
+            self.retainedController = nil;
         }
     }
 }
@@ -279,13 +284,51 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
     }
 }
 
+/// Returns the shared NSUserDefaultsController for standardUserDefaults, or a dedicated
+/// associated NSUserDefaultsController when observing a custom suite instance.
+- (NSUserDefaultsController *)ud_defaultsController {
+    if (self == [NSUserDefaults standardUserDefaults]) {
+        return [NSUserDefaultsController sharedUserDefaultsController];
+    }
+    
+    static const void *kAssociatedControllerKey = &kAssociatedControllerKey;
+    @synchronized (self) {
+        NSUserDefaultsController *controller = objc_getAssociatedObject(self, kAssociatedControllerKey);
+        if (!controller) {
+            controller = [[NSUserDefaultsController alloc] initWithDefaults:self initialValues:nil];
+            objc_setAssociatedObject(self, kAssociatedControllerKey, controller, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        return controller;
+    }
+}
+
 - (id)ud_observeKey:(NSString *)key
             options:(NSKeyValueObservingOptions)options
             handler:(void (^)(id _Nullable newValue, id _Nullable oldValue))handler {
-    UDBlockObserverToken *token = [[UDBlockObserverToken alloc] initWithTarget:self
-                                                                       keyPath:key
-                                                                       options:options
-                                                                       handler:handler];
+    BOOL isReadonlyGlobalKey = [[NSUserDefaults ud_readonlyGlobalOnlyKeys] containsObject:key];
+    UDBlockObserverToken *token = nil;
+    
+    if (isReadonlyGlobalKey) {
+        // Ensure app-domain overrides are purged and watched so NSUserDefaultsController
+        // surfaces the NSGlobalDomain value on initial read and external changes.
+        [self ud_ensureGlobalEnforcementObserverRegistered];
+        [self ud_purgeAppDomainOverrideIfPresentForKey:key notifyKVO:NO];
+        
+        NSUserDefaultsController *controller = [self ud_defaultsController];
+        NSString *controllerKeyPath = [NSString stringWithFormat:@"values.%@", key];
+        token = [[UDBlockObserverToken alloc] initWithObservedObject:controller
+                                                  retainedController:controller
+                                                             keyPath:controllerKeyPath
+                                                             options:options
+                                                             handler:handler];
+    } else {
+        token = [[UDBlockObserverToken alloc] initWithObservedObject:self
+                                                  retainedController:nil
+                                                             keyPath:key
+                                                             options:options
+                                                             handler:handler];
+    }
+    
     NSMutableSet<UDBlockObserverToken *> *tokens = [self ud_storedObserverTokens];
     @synchronized (tokens) {
         [tokens addObject:token];

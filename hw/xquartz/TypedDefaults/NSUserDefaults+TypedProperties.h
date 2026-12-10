@@ -14,49 +14,49 @@ NS_ASSUME_NONNULL_BEGIN
 @interface NSUserDefaults (DynamicProperties)
 
 /// Convenience method to observe KVO changes for a property key using a block.
-/// Returns an opaque observation token; keep a strong reference to it for as long as you want
-/// to receive updates, or pass it to `-ud_removeObserver:` to stop observing early.
-/// Deallocating the returned token automatically unregisters the observer.
+/// The observation token is automatically retained by the NSUserDefaults instance, so you do not
+/// need to store it externally unless you want to pass it to `-ud_removeObserver:` to cancel early.
 - (id)ud_observeKey:(NSString *)key
             options:(NSKeyValueObservingOptions)options
             handler:(void (^)(id _Nullable newValue, id _Nullable oldValue))handler;
 
-/// Manually stops an observation started with `-ud_observeKey:options:handler:`.
+/// Manually stops an observation started with `-ud_observeKey:options:handler:` and releases its stored token.
 - (void)ud_removeObserver:(id)token;
 
-/// Registers default values for dynamic properties using a temporary defaults proxy block.
+/// Removes all block observers registered via `-ud_observeKey:options:handler:` on this instance.
+- (void)ud_removeAllObservers;
+
+/// Registers default values for readwrite dynamic properties using a temporary defaults proxy block.
 /// Inside the block, assign values directly to the typed properties on `defaults`
 /// (e.g., `defaults.windowOpacity = 0.95;`) instead of building an untyped dictionary.
-/// Only keys assigned inside the block (and not marked as global-only) are passed to `-registerDefaults:`.
+/// Readonly (NSGlobalDomain-only) properties are automatically excluded.
 - (void)ud_registerDefaultsUsingBlock:(void (NS_NOESCAPE ^)(NSUserDefaults *defaults))block;
 
-/// Resets a specific dynamic property key back to its registered/global default value
+/// Resets a specific readwrite dynamic property key back to its registered default value
 /// (by removing its override from the application domain and firing KVO notifications).
 - (void)ud_resetValueForKey:(NSString *)key;
 
-/// Resets all dynamic properties declared across categories back to their registered/global default values.
+/// Resets all readwrite dynamic properties declared across categories back to their registered default values.
 - (void)ud_resetAllDynamicProperties;
 
-/// Marks a key as off-limits in the application domain so it always falls through to NSGlobalDomain.
-/// Immediately removes any existing application-domain override for `key`, ignores future writes
-/// via dynamic setters or `-ud_registerDefaultsUsingBlock:`, and clears the key whenever
-/// it is read or if `NSUserDefaultsDidChangeNotification` detects it in the app domain.
-- (void)ud_enforceGlobalDomainOnlyForKey:(NSString *)key;
-
-/// Removes a key from the global-domain-only off-limits list.
-- (void)ud_stopEnforcingGlobalDomainOnlyForKey:(NSString *)key;
-
-/// Returns YES if `key` is currently restricted to NSGlobalDomain.
-- (BOOL)ud_isGlobalDomainOnlyKey:(NSString *)key;
+/// Immediately purges any application-domain overrides for all `readonly` dynamic properties
+/// and starts watching `NSUserDefaultsDidChangeNotification` so they always fall through to NSGlobalDomain.
+/// (This is also triggered automatically on the first read of any `readonly` dynamic property.)
+- (void)ud_enforceGlobalDomainOnlyForReadonlyProperties;
 
 @end
 
 // Declare your bound properties in this category (or any other category on NSUserDefaults!)
+// Any property marked `readonly` is automatically treated as NSGlobalDomain-only:
+// any override in the app domain is purged so reads always fall through to NSGlobalDomain.
 @interface NSUserDefaults (AppPreferences)
 @property (nonatomic, copy, nullable) NSString *username;
 @property (nonatomic, assign) NSInteger launchCount;
 @property (nonatomic, assign, getter=isDarkModeEnabled) BOOL darkModeEnabled;
 @property (nonatomic, assign) double windowOpacity;
+
+// Example readonly property backed strictly by NSGlobalDomain
+@property (nonatomic, copy, nullable, readonly) NSString *AppleInterfaceStyle;
 @end
 
 NS_ASSUME_NONNULL_END

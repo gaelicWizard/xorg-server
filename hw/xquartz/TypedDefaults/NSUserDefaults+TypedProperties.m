@@ -10,11 +10,11 @@
 #import <objc/runtime.h>
 
 // Executes a block synchronously on the main thread without deadlocking if already on the main thread.
-static inline void UDRunSyncOnMainThread(dispatch_block_t block) {
+static inline void UDRunASyncOnMainThread(dispatch_block_t block) {
     if ([NSThread isMainThread]) {
         block();
     } else {
-        dispatch_sync(dispatch_get_main_queue(), block);
+        dispatch_async(dispatch_get_main_queue(), block);
     }
 }
 
@@ -64,7 +64,7 @@ static void *kUDKVOForwardingProxyContext = &kUDKVOForwardingProxyContext;
         _originalContext = context;
         _isRegistered = YES;
         
-        UDRunSyncOnMainThread(^{
+        UDRunASyncOnMainThread(^{
             [controller addObserver:self
                          forKeyPath:self->_controllerKeyPath
                             options:options
@@ -163,7 +163,7 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
         _handler = [handler copy];
         _isRegistered = YES;
         
-        UDRunSyncOnMainThread(^{
+        UDRunASyncOnMainThread(^{
             [controller addObserver:self
                          forKeyPath:self->_controllerKeyPath
                             options:options
@@ -545,7 +545,7 @@ static void uds_swizzleMethod(Class cls, SEL originalSEL, SEL swizzledSEL) {
 - (NSUserDefaultsController *)ud_defaultsController {
     if (self == [NSUserDefaults standardUserDefaults]) {
         __block NSUserDefaultsController *sharedController = nil;
-        UDRunSyncOnMainThread(^{
+        UDRunASyncOnMainThread(^{
             sharedController = [NSUserDefaultsController sharedUserDefaultsController];
         });
         return sharedController;
@@ -556,7 +556,7 @@ static void uds_swizzleMethod(Class cls, SEL originalSEL, SEL swizzledSEL) {
         NSUserDefaultsController *controller = objc_getAssociatedObject(self, kAssociatedControllerKey);
         if (!controller) {
             __block NSUserDefaultsController *createdController = nil;
-            UDRunSyncOnMainThread(^{
+            UDRunASyncOnMainThread(^{
                 createdController = [[NSUserDefaultsController alloc] initWithDefaults:self initialValues:nil];
             });
             controller = createdController;

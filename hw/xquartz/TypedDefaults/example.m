@@ -6,13 +6,6 @@
 //
 
 
-AppSettings *settings = [[AppSettings alloc] initWithKeyPrefix:@"com.myapp."];
-
-// Writes to NSUserDefaults under key "com.myapp.username"
-settings.username = @"alex";
-
-// Writes BOOL under "com.myapp.darkModeEnabled" using custom getter `isDarkModeEnabled`
-settings.darkModeEnabled = YES;
-if (settings.isDarkModeEnabled) {
-    NSLog(@"User %@ prefers dark mode", settings.username);
-}
+NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+defaults.username = @"alex";
+defaults.darkModeEnabled = YES;

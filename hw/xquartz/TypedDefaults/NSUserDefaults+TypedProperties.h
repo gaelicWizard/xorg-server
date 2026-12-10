@@ -14,7 +14,11 @@ NS_ASSUME_NONNULL_BEGIN
 // Base category that provides the runtime machinery for dynamic NSUserDefaults properties
 @interface NSUserDefaults (DynamicProperties)
 
-/// Convenience method to observe KVO changes for a property key using a block.
+/// Convenience method to observe KVO changes for a property key using a block,
+/// delivering the callback on the caller's current thread if already there, or synchronously/asynchronously
+/// on the specified `targetThread` (pass `[NSThread mainThread]` for UI updates, a dedicated worker
+/// `NSThread`, or `nil` to invoke synchronously on whatever thread triggered the KVO change).
+///
 /// - For `readonly` (NSGlobalDomain-only) properties, automatically observes via
 ///   `NSUserDefaultsController` (`values.<key>`) so external global domain changes
 ///   deliver KVO notifications directly to your handler block.
@@ -23,12 +27,24 @@ NS_ASSUME_NONNULL_BEGIN
 /// need to store it externally unless you want to pass it to `-ud_removeObserver:` to cancel early.
 - (id)ud_observeKey:(NSString *)key
             options:(NSKeyValueObservingOptions)options
+             thread:(nullable NSThread *)targetThread
             handler:(void (^)(id _Nullable newValue, id _Nullable oldValue))handler;
 
-/// Manually stops an observation started with `-ud_observeKey:options:handler:` and releases its stored token.
+/// Convenience overload that delivers KVO change callbacks on `[NSThread mainThread]`.
+- (id)ud_observeKeyOnMainThread:(NSString *)key
+                        options:(NSKeyValueObservingOptions)options
+                        handler:(void (^)(id _Nullable newValue, id _Nullable oldValue))handler;
+
+/// Convenience overload that delivers KVO change callbacks synchronously on whatever thread
+/// triggered the change (`targetThread == nil`).
+- (id)ud_observeKey:(NSString *)key
+            options:(NSKeyValueObservingOptions)options
+            handler:(void (^)(id _Nullable newValue, id _Nullable oldValue))handler;
+
+/// Manually stops an observation started with `-ud_observeKey:...` and releases its stored token.
 - (void)ud_removeObserver:(id)token;
 
-/// Removes all block observers registered via `-ud_observeKey:options:handler:` on this instance.
+/// Removes all block observers registered via `-ud_observeKey:...` on this instance.
 - (void)ud_removeAllObservers;
 
 /// Registers default values for readwrite dynamic properties using a temporary defaults proxy block.

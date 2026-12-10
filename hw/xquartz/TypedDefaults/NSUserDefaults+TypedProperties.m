@@ -20,11 +20,14 @@
 @implementation UDPropertyMetadata
 @end
 
-// Self-cleaning KVO block observer token supporting both direct NSUserDefaults observation
-// and NSUserDefaultsController (`values.<key>`) observation for readonly global-domain properties.
+// Self-cleaning KVO block observer token supporting:
+// 1. Direct NSUserDefaults observation for readwrite properties
+// 2. NSUserDefaultsController (`values.<key>`) observation for readonly global-domain properties
+// 3. Target NSThread delivery via `-performBlock:` (with safe fallback if target thread has exited)
 @interface UDBlockObserverToken : NSObject
 @property (nonatomic, weak) id observedObject;
 @property (nonatomic, strong, nullable) NSUserDefaultsController *retainedController;
+@property (nonatomic, strong, nullable) NSThread *targetThread;
 @property (nonatomic, copy) NSString *keyPath;
 @property (nonatomic, copy) void (^handler)(id _Nullable newValue, id _Nullable oldValue);
 @property (nonatomic, assign) BOOL isRegistered;
@@ -38,12 +41,14 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
                     retainedController:(nullable NSUserDefaultsController *)controller
                                keyPath:(NSString *)keyPath
                                options:(NSKeyValueObservingOptions)options
+                          targetThread:(nullable NSThread *)targetThread
                                handler:(void (^)(id _Nullable, id _Nullable))handler {
     self = [super init];
     if (self) {
         _observedObject = observedObject;
         _retainedController = controller;
         _keyPath = [keyPath copy];
+        _targetThread = targetThread;
         _handler = [handler copy];
         _isRegistered = YES;
         [observedObject addObserver:self forKeyPath:_keyPath options:options context:kUDBlockObserverContext];
@@ -60,14 +65,31 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
         return;
     }
     
-    if (self.handler) {
-        id newVal = change[NSKeyValueChangeNewKey];
-        if (newVal == [NSNull null]) newVal = nil;
-        
-        id oldVal = change[NSKeyValueChangeOldKey];
-        if (oldVal == [NSNull null]) oldVal = nil;
-        
-        self.handler(newVal, oldVal);
+    void (^handlerCopy)(id _Nullable, id _Nullable) = self.handler;
+    if (!handlerCopy) {
+        return;
+    }
+    
+    id newVal = change[NSKeyValueChangeNewKey];
+    if (newVal == [NSNull null]) newVal = nil;
+    
+    id oldVal = change[NSKeyValueChangeOldKey];
+    if (oldVal == [NSNull null]) oldVal = nil;
+    
+    NSThread *destinationThread = self.targetThread;
+    if (!destinationThread || [NSThread currentThread] == destinationThread) {
+        handlerCopy(newVal, oldVal);
+        return;
+    }
+    
+    // Dispatch onto the target NSThread's run loop using -[NSThread performBlock:]
+    // Note: Target NSThread must have a running NSRunLoop for -performBlock: to execute.
+    if (!destinationThread.isFinished && !destinationThread.isCancelled) {
+        [destinationThread performBlock:^{
+            if (self.isRegistered) {
+                handlerCopy(newVal, oldVal);
+            }
+        }];
     }
 }
 
@@ -78,6 +100,7 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
             self.isRegistered = NO;
             self.handler = nil;
             self.retainedController = nil;
+            self.targetThread = nil;
         }
     }
 }
@@ -270,7 +293,7 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
     }
 }
 
-#pragma mark - Convenience KVO Block Observation (Auto-Retained)
+#pragma mark - Convenience KVO Block Observation (Auto-Retained & Thread-Routed)
 
 - (NSMutableSet<UDBlockObserverToken *> *)ud_storedObserverTokens {
     static const void *kStoredObserverTokensKey = &kStoredObserverTokensKey;
@@ -304,6 +327,7 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
 
 - (id)ud_observeKey:(NSString *)key
             options:(NSKeyValueObservingOptions)options
+             thread:(nullable NSThread *)targetThread
             handler:(void (^)(id _Nullable newValue, id _Nullable oldValue))handler {
     BOOL isReadonlyGlobalKey = [[NSUserDefaults ud_readonlyGlobalOnlyKeys] containsObject:key];
     UDBlockObserverToken *token = nil;
@@ -320,12 +344,14 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
                                                   retainedController:controller
                                                              keyPath:controllerKeyPath
                                                              options:options
+                                                        targetThread:targetThread
                                                              handler:handler];
     } else {
         token = [[UDBlockObserverToken alloc] initWithObservedObject:self
                                                   retainedController:nil
                                                              keyPath:key
                                                              options:options
+                                                        targetThread:targetThread
                                                              handler:handler];
     }
     
@@ -334,6 +360,24 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
         [tokens addObject:token];
     }
     return token;
+}
+
+- (id)ud_observeKeyOnMainThread:(NSString *)key
+                        options:(NSKeyValueObservingOptions)options
+                        handler:(void (^)(id _Nullable newValue, id _Nullable oldValue))handler {
+    return [self ud_observeKey:key
+                       options:options
+                        thread:[NSThread mainThread]
+                       handler:handler];
+}
+
+- (id)ud_observeKey:(NSString *)key
+            options:(NSKeyValueObservingOptions)options
+            handler:(void (^)(id _Nullable newValue, id _Nullable oldValue))handler {
+    return [self ud_observeKey:key
+                       options:options
+                        thread:nil
+                       handler:handler];
 }
 
 - (void)ud_removeObserver:(id)token {

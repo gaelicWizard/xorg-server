@@ -345,9 +345,6 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
 
 @end
 
-// Suppress warnings for the unimplemented properties in AppPreferences
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wobjc-property-implementation"
 
 @implementation NSUserDefaults (TypedProperties)
 
@@ -865,6 +862,8 @@ static void udDoubleSetter(NSUserDefaults *self, SEL _cmd, double value) {
     return [self ud_resolveInstanceMethod:sel];
 }
 
+// Suppress warnings for "unimplemented" properties
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wobjc-property-implementation"
 @end
-
 #pragma clang diagnostic pop

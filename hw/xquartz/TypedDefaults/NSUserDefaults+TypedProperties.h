@@ -7,6 +7,7 @@
 
 
 #import <Foundation/Foundation.h>
+#import <AppKit/AppKit.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -14,6 +15,10 @@ NS_ASSUME_NONNULL_BEGIN
 @interface NSUserDefaults (DynamicProperties)
 
 /// Convenience method to observe KVO changes for a property key using a block.
+/// - For `readonly` (NSGlobalDomain-only) properties, automatically observes via
+///   `NSUserDefaultsController` (`values.<key>`) so external global domain changes
+///   deliver KVO notifications directly to your handler block.
+/// - For `readwrite` properties, observes `self` directly via KVO.
 /// The observation token is automatically retained by the NSUserDefaults instance, so you do not
 /// need to store it externally unless you want to pass it to `-ud_removeObserver:` to cancel early.
 - (id)ud_observeKey:(NSString *)key
@@ -41,14 +46,15 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// Immediately purges any application-domain overrides for all `readonly` dynamic properties
 /// and starts watching `NSUserDefaultsDidChangeNotification` so they always fall through to NSGlobalDomain.
-/// (This is also triggered automatically on the first read of any `readonly` dynamic property.)
+/// (This is also triggered automatically on the first read or observation of any `readonly` dynamic property.)
 - (void)ud_enforceGlobalDomainOnlyForReadonlyProperties;
 
 @end
 
 // Declare your bound properties in this category (or any other category on NSUserDefaults!)
 // Any property marked `readonly` is automatically treated as NSGlobalDomain-only:
-// any override in the app domain is purged so reads always fall through to NSGlobalDomain.
+// any override in the app domain is purged so reads always fall through to NSGlobalDomain,
+// and block observations route through NSUserDefaultsController.
 @interface NSUserDefaults (AppPreferences)
 @property (nonatomic, copy, nullable) NSString *username;
 @property (nonatomic, assign) NSInteger launchCount;

@@ -1,12 +1,12 @@
 //
-//  NSUserDefaults+DynamicProperties.m
+//  NSUserDefaults+TypedProperties.m
 //  Xquartz
 //
 //  Created by John on 12/10/26.
 //
 
 
-#import "NSUserDefaults+DynamicProperties.h"
+#import "NSUserDefaults+TypedProperties.h"
 #import <objc/runtime.h>
 
 // Executes a block synchronously on the main thread without deadlocking if already on the main thread.
@@ -349,7 +349,7 @@ static void *kUDBlockObserverContext = &kUDBlockObserverContext;
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wobjc-property-implementation"
 
-@implementation NSUserDefaults (DynamicProperties)
+@implementation NSUserDefaults (TypedProperties)
 
 static void uds_swizzleMethod(Class cls, SEL originalSEL, SEL swizzledSEL) {
     Method originalMethod = class_getInstanceMethod(cls, originalSEL);
@@ -656,7 +656,7 @@ static void uds_swizzleMethod(Class cls, SEL originalSEL, SEL swizzledSEL) {
     [self removeObjectForKey:key];
 }
 
-- (void)ud_resetAllDynamicProperties {
+- (void)ud_resetAllTypedProperties {
     for (NSString *key in [NSUserDefaults ud_readwriteDynamicKeys]) {
         [self ud_resetValueForKey:key];
     }

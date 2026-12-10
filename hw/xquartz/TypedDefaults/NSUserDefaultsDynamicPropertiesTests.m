@@ -1,5 +1,5 @@
 //
-//  NSUserDefaultsDynamicPropertiesTests.m
+//  NSUserDefaultsTypedPropertiesTests.m
 //  Xquartz
 //
 //  Created by John on 12/10/26.
@@ -7,9 +7,9 @@
 
 
 #import <XCTest/XCTest.h>
-#import "NSUserDefaults+DynamicProperties.h"
+#import "NSUserDefaults+TypedProperties.h"
 
-@interface NSUserDefaults (DynamicPropertiesUnitTests)
+@interface NSUserDefaults (TypedPropertiesUnitTests)
 @property (nonatomic, copy, nullable) NSString *udTestString;
 @property (nonatomic, assign) NSInteger udTestInteger;
 @property (nonatomic, assign) int udTestInt32;
@@ -80,13 +80,13 @@
 
 @end
 
-@interface NSUserDefaultsDynamicPropertiesTests : XCTestCase
+@interface NSUserDefaultsTypedPropertiesTests : XCTestCase
 @property (nonatomic, strong) NSUserDefaults *defaults;
 @property (nonatomic, copy, nullable) NSDictionary<NSString *, id> *savedGlobalDomain;
 @property (nonatomic, copy, nullable) NSDictionary<NSString *, id> *savedAppDomain;
 @end
 
-@implementation NSUserDefaultsDynamicPropertiesTests
+@implementation NSUserDefaultsTypedPropertiesTests
 
 - (void)setUp {
     [super setUp];
@@ -248,7 +248,7 @@
     XCTAssertEqualObjects(self.defaults.udTestString, @"RegisteredDefault");
     XCTAssertEqual(self.defaults.udTestInteger, 555);
     
-    [self.defaults ud_resetAllDynamicProperties];
+    [self.defaults ud_resetAllTypedProperties];
     XCTAssertEqual(self.defaults.udTestInteger, 100);
 }
 

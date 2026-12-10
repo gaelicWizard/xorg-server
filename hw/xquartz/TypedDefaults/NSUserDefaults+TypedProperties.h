@@ -1,5 +1,5 @@
 //
-//  NSUserDefaults+DynamicProperties.h
+//  NSUserDefaults+TypedProperties.h
 //  Xquartz
 //
 //  Created by John on 12/10/26.
@@ -16,7 +16,7 @@ NS_ASSUME_NONNULL_BEGIN
 // and block-based `-ud_observeKey:...` helpers—are transparently routed through `NSUserDefaultsController`
 // (`values.<key>`), eliminating manual KVO boilerplate in setters while automatically surfacing external
 // `NSUserDefaultsDidChangeNotification` updates.
-@interface NSUserDefaults (DynamicProperties)
+@interface NSUserDefaults (TypedProperties)
 
 /// Convenience method to observe KVO changes for a property key using a block,
 /// delivering the callback on the caller's current thread if already there, or enqueuing it
@@ -60,7 +60,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)ud_resetValueForKey:(NSString *)key;
 
 /// Resets all readwrite dynamic properties declared across categories back to their registered default values.
-- (void)ud_resetAllDynamicProperties;
+- (void)ud_resetAllTypedProperties;
 
 /// Immediately purges any application-domain overrides for all `readonly` dynamic properties
 /// and starts watching `NSUserDefaultsDidChangeNotification` so they always fall through to NSGlobalDomain.

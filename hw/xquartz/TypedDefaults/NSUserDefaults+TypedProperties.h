@@ -10,11 +10,11 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// Base category that provides the runtime machinery
+// Base category that provides the runtime machinery for dynamic NSUserDefaults properties
 @interface NSUserDefaults (DynamicProperties)
 @end
 
-// Declare your actual settings in this category (or any other category on NSUserDefaults!)
+// Declare your bound properties in this category (or any other category on NSUserDefaults!)
 @interface NSUserDefaults (AppPreferences)
 @property (nonatomic, copy, nullable) NSString *username;
 @property (nonatomic, assign) NSInteger launchCount;

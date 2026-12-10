@@ -1,39 +1,50 @@
-//
-//  NSUserDefaults+TypedProperties.h
-//  Xquartz
-//
-//  Created by John on 12/10/26.
-//
-
+/*  NSUserDefaults+TypedProperties.h
+ *  Xquartz
+ *
+ *  Created by John on 12/10/26.
+ */
 
 #import <Foundation/Foundation.h>
 #import <AppKit/AppKit.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
-// Base category that provides thread-safe runtime machinery for dynamic NSUserDefaults properties.
-// All KVO observations—both standard `-addObserver:forKeyPath:options:context:` calls on NSUserDefaults
-// and block-based `-ud_observeKey:...` helpers—are transparently routed through `NSUserDefaultsController`
-// (`values.<key>`), eliminating manual KVO boilerplate in setters while automatically surfacing external
-// `NSUserDefaultsDidChangeNotification` updates.
+/* NSUserDefaults+TypedProperties provides type-safe objc properties on the defaults objects.
+ *
+ * Type-safety without tedious boilerplate is achieved through +resolveInstanceMethod
+ *   and class_AddMethod() with generic getter and setter functions for supported primitives
+ *   and (id)objects. By using the selector information and class_AddMethod(), all @property's
+ *   declared on the class (by category or protocol) magically materialize with correct (and
+ *   strong) types, providing compile-time and runtime type safety with minimum boilerplate and
+ *   minimum overhead.
+ *
+ * This class is thread-safe and supports KVO. KVO is proxied through NSUserDefaultsController
+ *   because it seems quite silly to reinvent that particular wheel, even though it ties us to
+ *   the main thread for some operations. The observer need not know anything about this; it
+ *   "just works".
+ *
+ * Properties declared `readonly` are assumed to be sourced from NSGlobalDomain only,
+ *   not from this bundle's regular app defaults domain, and this is enforced.
+ *
+ *  Also, several convenience methods are provided, such as
+ *    - registering an observer with a block instead jamming everything into the handler method
+ *    - registering default values for never-before-saved keys
+ */
 @interface NSUserDefaults (TypedProperties)
 
 /// Convenience method to observe KVO changes for a property key using a block,
-/// delivering the callback on the caller's current thread if already there, or enqueuing it
-/// on the specified `targetThread` (pass `[NSThread mainThread]` for UI updates, a dedicated worker
-/// `NSThread`, or `nil` to invoke synchronously on whatever thread triggered the KVO change).
+///   delivering the callback on `targetThread` (and handles already-on-targetThread
+///   inline), or on whichever thread the notification came from if `nil`.
 ///
-/// Routed through `NSUserDefaultsController` (`values.<key>`) so both in-process property writes
-/// and external `defaults write` / `NSGlobalDomain` edits trigger your handler block.
-/// The observation token is automatically retained by the NSUserDefaults instance, so you do not
-/// need to store it externally unless you want to pass it to `-ud_removeObserver:` to cancel early.
+/// The observation token is automatically retained, so you do not need to store it externally,
+///   unless you want to pass it to `-ud_removeObserver:` to cancel early.
 - (id)ud_observeKey:(NSString *)key
             options:(NSKeyValueObservingOptions)options
              thread:(nullable NSThread *)targetThread
             handler:(void (^)(id _Nullable newValue, id _Nullable oldValue))handler;
 
 /// Convenience overload that delivers KVO change callbacks on `[NSThread mainThread]`.
-- (id)ud_observeKeyOnMainThread:(NSString *)key
+- (id)ud_observeKeyOnMain:(NSString *)key
                         options:(NSKeyValueObservingOptions)options
                         handler:(void (^)(id _Nullable newValue, id _Nullable oldValue))handler;
 

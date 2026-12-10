@@ -19,6 +19,158 @@
 @implementation UDPropertyMetadata
 @end
 
+// Self-cleaning KVO block observer token
+@interface UDBlockObserverToken : NSObject
+@property (nonatomic, weak) NSUserDefaults *target;
+@property (nonatomic, copy) NSString *keyPath;
+@property (nonatomic, copy) void (^handler)(id _Nullable newValue, id _Nullable oldValue);
+@property (nonatomic, assign) BOOL isRegistered;
+@end
+
+@implementation UDBlockObserverToken
+
+static void *kUDBlockObserverContext = &kUDBlockObserverContext;
+
+- (instancetype)initWithTarget:(NSUserDefaults *)target
+                       keyPath:(NSString *)keyPath
+                       options:(NSKeyValueObservingOptions)options
+                       handler:(void (^)(id _Nullable, id _Nullable))handler {
+    self = [super init];
+    if (self) {
+        _target = target;
+        _keyPath = [keyPath copy];
+        _handler = [handler copy];
+        _isRegistered = YES;
+        [target addObserver:self forKeyPath:_keyPath options:options context:kUDBlockObserverContext];
+    }
+    return self;
+}
+
+- (void)observeValueForKeyPath:(NSString *)keyPath
+                      ofObject:(id)object
+                        change:(NSDictionary<NSKeyValueChangeKey, id> *)change
+                       context:(void *)context {
+    if (context != kUDBlockObserverContext) {
+        [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+        return;
+    }
+    
+    if (self.handler) {
+        id newVal = change[NSKeyValueChangeNewKey];
+        if (newVal == [NSNull null]) newVal = nil;
+        
+        id oldVal = change[NSKeyValueChangeOldKey];
+        if (oldVal == [NSNull null]) oldVal = nil;
+        
+        self.handler(newVal, oldVal);
+    }
+}
+
+- (void)invalidate {
+    @synchronized (self) {
+        if (self.isRegistered) {
+            [self.target removeObserver:self forKeyPath:self.keyPath context:kUDBlockObserverContext];
+            self.isRegistered = NO;
+            self.handler = nil;
+        }
+    }
+}
+
+- (void)dealloc {
+    [self invalidate];
+}
+
+@end
+
+// Proxy object used during `-ud_registerDefaultsUsingBlock:` so callers can set typed
+// properties on `NSUserDefaults *` while capturing keys and values into a dictionary.
+@interface UDDefaultsRegistrationProxy : NSProxy
+@property (nonatomic, strong) NSMutableDictionary<NSString *, id> *capturedDefaults;
+@end
+
+@implementation UDDefaultsRegistrationProxy
+
+- (instancetype)init {
+    _capturedDefaults = [NSMutableDictionary dictionary];
+    return self;
+}
+
+- (NSMethodSignature *)methodSignatureForSelector:(SEL)sel {
+    UDPropertyMetadata *meta = [NSUserDefaults ud_selectorMap][NSStringFromSelector(sel)];
+    if (meta && meta.isSetter) {
+        const char *types = NULL;
+        switch (meta.typeEncoding) {
+            case '@': types = "v@:@"; break;
+            case 'B': types = "v@:B"; break;
+            case 'i': types = "v@:i"; break;
+            case 'q': types = "v@:q"; break;
+            case 'f': types = "v@:f"; break;
+            case 'd': types = "v@:d"; break;
+        }
+        if (types) {
+            return [NSMethodSignature signatureWithObjCTypes:types];
+        }
+    }
+    return [NSUserDefaults instanceMethodSignatureForSelector:sel];
+}
+
+- (void)forwardInvocation:(NSInvocation *)invocation {
+    SEL sel = invocation.selector;
+    UDPropertyMetadata *meta = [NSUserDefaults ud_selectorMap][NSStringFromSelector(sel)];
+    if (!meta || !meta.isSetter) {
+        [self doesNotRecognizeSelector:sel];
+        return;
+    }
+    
+    id boxedValue = nil;
+    switch (meta.typeEncoding) {
+        case '@': {
+            __unsafe_unretained id obj = nil;
+            [invocation getArgument:&obj atIndex:2];
+            boxedValue = obj;
+            break;
+        }
+        case 'B': {
+            BOOL val = NO;
+            [invocation getArgument:&val atIndex:2];
+            boxedValue = @(val);
+            break;
+        }
+        case 'i': {
+            int val = 0;
+            [invocation getArgument:&val atIndex:2];
+            boxedValue = @(val);
+            break;
+        }
+        case 'q': {
+            NSInteger val = 0;
+            [invocation getArgument:&val atIndex:2];
+            boxedValue = @(val);
+            break;
+        }
+        case 'f': {
+            float val = 0.0f;
+            [invocation getArgument:&val atIndex:2];
+            boxedValue = @(val);
+            break;
+        }
+        case 'd': {
+            double val = 0.0;
+            [invocation getArgument:&val atIndex:2];
+            boxedValue = @(val);
+            break;
+        }
+    }
+    
+    if (boxedValue) {
+        self.capturedDefaults[meta.key] = boxedValue;
+    } else {
+        [self.capturedDefaults removeObjectForKey:meta.key];
+    }
+}
+
+@end
+
 // Suppress warnings for the unimplemented properties in AppPreferences
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wobjc-property-implementation"
@@ -50,76 +202,48 @@
     });
 }
 
-#pragma mark - External Change Observation (For KVO & Cocoa Bindings)
+#pragma mark - Convenience KVO Block Observation
 
-/// Lazily registers each NSUserDefaults instance to watch external modifications
-/// and fire KVO notifications if any dynamic property changed outside its setter.
-- (void)ud_ensureExternalChangeObserverRegistered {
-    static const void *kObserverRegisteredKey = &kObserverRegisteredKey;
-    if (objc_getAssociatedObject(self, kObserverRegisteredKey)) {
-        return;
-    }
-    
-    @synchronized (self) {
-        if (objc_getAssociatedObject(self, kObserverRegisteredKey)) {
-            return;
-        }
-        
-        // Snapshot current values for all dynamic keys
-        NSMutableDictionary<NSString *, id> *snapshot = [NSMutableDictionary dictionary];
-        for (NSString *key in [NSUserDefaults ud_allDynamicKeys]) {
-            id val = [self objectForKey:key];
-            snapshot[key] = val ?: [NSNull null];
-        }
-        
-        static const void *kSnapshotKey = &kSnapshotKey;
-        objc_setAssociatedObject(self, kSnapshotKey, snapshot, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        
-        __weak typeof(self) weakSelf = self;
-        id token = [[NSNotificationCenter defaultCenter] addObserverForName:NSUserDefaultsDidChangeNotification
-                                                                   object:self
-                                                                    queue:nil
-                                                               usingBlock:^(NSNotification * _Nonnull note) {
-            __strong typeof(weakSelf) strongSelf = weakSelf;
-            if (!strongSelf) return;
-            [strongSelf ud_syncExternalChangesWithSnapshot:snapshot];
-        }];
-        
-        objc_setAssociatedObject(self, kObserverRegisteredKey, token, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+- (id)ud_observeKey:(NSString *)key
+            options:(NSKeyValueObservingOptions)options
+            handler:(void (^)(id _Nullable newValue, id _Nullable oldValue))handler {
+    return [[UDBlockObserverToken alloc] initWithTarget:self
+                                                keyPath:key
+                                                options:options
+                                                handler:handler];
+}
+
+- (void)ud_removeObserver:(id)token {
+    if ([token isKindOfClass:[UDBlockObserverToken class]]) {
+        [(UDBlockObserverToken *)token invalidate];
     }
 }
 
-- (void)ud_syncExternalChangesWithSnapshot:(NSMutableDictionary<NSString *, id> *)snapshot {
-    @synchronized (snapshot) {
-        for (NSString *key in [NSUserDefaults ud_allDynamicKeys]) {
-            id currentVal = [self objectForKey:key] ?: [NSNull null];
-            id cachedVal = snapshot[key];
-            
-            if (![currentVal isEqual:cachedVal]) {
-                // Ensure KVO fires on the main thread if Cocoa Bindings are observing UI
-                void (^notifyBlock)(void) = ^{
-                    [self willChangeValueForKey:key];
-                    snapshot[key] = currentVal;
-                    [self didChangeValueForKey:key];
-                };
-                
-                if ([NSThread isMainThread]) {
-                    notifyBlock();
-                } else {
-                    dispatch_async(dispatch_get_main_queue(), notifyBlock);
-                }
-            }
-        }
+#pragma mark - Default Value Registration & Reset Helpers
+
+- (void)ud_registerDefaultsUsingBlock:(void (NS_NOESCAPE ^)(NSUserDefaults *defaults))block {
+    if (!block) return;
+    UDDefaultsRegistrationProxy *proxy = [[UDDefaultsRegistrationProxy alloc] init];
+    block((NSUserDefaults *)proxy);
+    if (proxy.capturedDefaults.count > 0) {
+        [self registerDefaults:proxy.capturedDefaults];
     }
 }
 
-- (void)ud_updateSnapshotValue:(nullable id)value forKey:(NSString *)key {
-    static const void *kSnapshotKey = &kSnapshotKey;
-    NSMutableDictionary<NSString *, id> *snapshot = objc_getAssociatedObject(self, kSnapshotKey);
-    if (snapshot) {
-        @synchronized (snapshot) {
-            snapshot[key] = value ?: [NSNull null];
-        }
+- (void)ud_resetValueForKey:(NSString *)key {
+    if (!key) return;
+    [self willChangeValueForKey:key];
+    [self removeObjectForKey:key];
+    [self didChangeValueForKey:key];
+}
+
+- (void)ud_resetAllDynamicProperties {
+    NSMutableSet<NSString *> *allKeys = [NSMutableSet set];
+    for (UDPropertyMetadata *meta in [NSUserDefaults ud_selectorMap].allValues) {
+        [allKeys addObject:meta.key];
+    }
+    for (NSString *key in allKeys) {
+        [self ud_resetValueForKey:key];
     }
 }
 
@@ -131,14 +255,11 @@ static inline NSString *KeyForSelector(SEL _cmd) {
 
 // Objects (@)
 static id udObjectGetter(NSUserDefaults *self, SEL _cmd) {
-    [self ud_ensureExternalChangeObserverRegistered];
     return [self objectForKey:KeyForSelector(_cmd)];
 }
 static void udObjectSetter(NSUserDefaults *self, SEL _cmd, id value) {
-    [self ud_ensureExternalChangeObserverRegistered];
     NSString *key = KeyForSelector(_cmd);
     [self willChangeValueForKey:key];
-    [self ud_updateSnapshotValue:value forKey:key];
     if (value) [self setObject:value forKey:key];
     else       [self removeObjectForKey:key];
     [self didChangeValueForKey:key];
@@ -146,88 +267,60 @@ static void udObjectSetter(NSUserDefaults *self, SEL _cmd, id value) {
 
 // BOOL (B on 64-bit macOS)
 static BOOL udBoolGetter(NSUserDefaults *self, SEL _cmd) {
-    [self ud_ensureExternalChangeObserverRegistered];
     return [self boolForKey:KeyForSelector(_cmd)];
 }
 static void udBoolSetter(NSUserDefaults *self, SEL _cmd, BOOL value) {
-    [self ud_ensureExternalChangeObserverRegistered];
     NSString *key = KeyForSelector(_cmd);
     [self willChangeValueForKey:key];
-    [self ud_updateSnapshotValue:@(value) forKey:key];
     [self setBool:value forKey:key];
     [self didChangeValueForKey:key];
 }
 
 // int / 32-bit integers (i)
 static int udIntGetter(NSUserDefaults *self, SEL _cmd) {
-    [self ud_ensureExternalChangeObserverRegistered];
     return (int)[self integerForKey:KeyForSelector(_cmd)];
 }
 static void udIntSetter(NSUserDefaults *self, SEL _cmd, int value) {
-    [self ud_ensureExternalChangeObserverRegistered];
     NSString *key = KeyForSelector(_cmd);
     [self willChangeValueForKey:key];
-    [self ud_updateSnapshotValue:@(value) forKey:key];
     [self setInteger:value forKey:key];
     [self didChangeValueForKey:key];
 }
 
 // NSInteger / long / 64-bit integers (q)
 static NSInteger udIntegerGetter(NSUserDefaults *self, SEL _cmd) {
-    [self ud_ensureExternalChangeObserverRegistered];
     return [self integerForKey:KeyForSelector(_cmd)];
 }
 static void udIntegerSetter(NSUserDefaults *self, SEL _cmd, NSInteger value) {
-    [self ud_ensureExternalChangeObserverRegistered];
     NSString *key = KeyForSelector(_cmd);
     [self willChangeValueForKey:key];
-    [self ud_updateSnapshotValue:@(value) forKey:key];
     [self setInteger:value forKey:key];
     [self didChangeValueForKey:key];
 }
 
 // float (f)
 static float udFloatGetter(NSUserDefaults *self, SEL _cmd) {
-    [self ud_ensureExternalChangeObserverRegistered];
     return [self floatForKey:KeyForSelector(_cmd)];
 }
 static void udFloatSetter(NSUserDefaults *self, SEL _cmd, float value) {
-    [self ud_ensureExternalChangeObserverRegistered];
     NSString *key = KeyForSelector(_cmd);
     [self willChangeValueForKey:key];
-    [self ud_updateSnapshotValue:@(value) forKey:key];
     [self setFloat:value forKey:key];
     [self didChangeValueForKey:key];
 }
 
 // double / CGFloat (d)
 static double udDoubleGetter(NSUserDefaults *self, SEL _cmd) {
-    [self ud_ensureExternalChangeObserverRegistered];
     return [self doubleForKey:KeyForSelector(_cmd)];
 }
 static void udDoubleSetter(NSUserDefaults *self, SEL _cmd, double value) {
-    [self ud_ensureExternalChangeObserverRegistered];
     NSString *key = KeyForSelector(_cmd);
     [self willChangeValueForKey:key];
-    [self ud_updateSnapshotValue:@(value) forKey:key];
     [self setDouble:value forKey:key];
     [self didChangeValueForKey:key];
 }
 
 #pragma mark - Property Introspection
-
-+ (NSSet<NSString *> *)ud_allDynamicKeys {
-    static NSSet<NSString *> *keys = nil;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        NSMutableSet<NSString *> *set = [NSMutableSet set];
-        for (UDPropertyMetadata *meta in [self ud_selectorMap].allValues) {
-            [set addObject:meta.key];
-        }
-        keys = [set copy];
-    });
-    return keys;
-}
 
 + (NSDictionary<NSString *, UDPropertyMetadata *> *)ud_selectorMap {
     static NSDictionary<NSString *, UDPropertyMetadata *> *cachedMap = nil;

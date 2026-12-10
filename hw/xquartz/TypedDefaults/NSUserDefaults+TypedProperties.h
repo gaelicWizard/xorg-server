@@ -24,6 +24,19 @@ NS_ASSUME_NONNULL_BEGIN
 /// Manually stops an observation started with `-ud_observeKey:options:handler:`.
 - (void)ud_removeObserver:(id)token;
 
+/// Registers default values for dynamic properties using a temporary defaults proxy block.
+/// Inside the block, assign values directly to the typed properties on `defaults`
+/// (e.g., `defaults.windowOpacity = 0.95;`) instead of building an untyped dictionary.
+/// Only keys assigned inside the block are passed to `-registerDefaults:`.
+- (void)ud_registerDefaultsUsingBlock:(void (NS_NOESCAPE ^)(NSUserDefaults *defaults))block;
+
+/// Resets a specific dynamic property key back to its registered default value
+/// (by removing its override from the application domain and firing KVO notifications).
+- (void)ud_resetValueForKey:(NSString *)key;
+
+/// Resets all dynamic properties declared across categories back to their registered default values.
+- (void)ud_resetAllDynamicProperties;
+
 @end
 
 // Declare your bound properties in this category (or any other category on NSUserDefaults!)

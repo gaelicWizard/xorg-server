@@ -215,7 +215,8 @@ QuartzModeBundleInit(void);
 
     self = [super init];
     if (self) {
-        _controller = [X11Controller new;
+        _defaults = [NSUserDefaults xquartzDefaults];
+        _controller = [X11Controller new];
         self.delegate = _controller;
     }
     return self;
@@ -1237,7 +1238,6 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         X11App = (X11Application *)[X11Application sharedApplication];
         [X11App read_defaults];
 
-        [NSBundle loadNibNamed:@"main" owner:X11App.controller];
         [NSNotificationCenter.defaultCenter addObserver:NSApp
                                                selector:@selector (became_key:)
                                                    name:NSWindowDidBecomeKeyNotification

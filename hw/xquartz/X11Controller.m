@@ -88,7 +88,8 @@ xpbproxy_run(void);
         _defaults = [NSUserDefaults xquartzDefaults];
 }
 
-- (void)applicationWillFinishLaunching:(NSNotification *)notification {
+- (void)applicationWillFinishLaunching:(NSNotification *)notification
+{
     [[NSBundle mainBundle] loadNibNamed:@"main"
                                       owner:self
                             topLevelObjects:&_topLevelObjects]

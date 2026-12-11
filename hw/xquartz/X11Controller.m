@@ -68,14 +68,24 @@ extern char *bundle_id_prefix;
 @property (nonatomic, readwrite, assign) int checked_window_item;
 @property (nonatomic, readwrite, strong) NSMutableArray<NSString *> *pending_apps;
 @property (nonatomic, readwrite, assign) OSX_BOOL finished_launching;
+
+@property (nonatomic, readonly, strong) NSArray *topLevelObjects;
 @end
 
 @implementation X11Controller
+
+- (void)applicationWillFinishLaunching:(NSNotification *)notification {
+    [[NSBundle mainBundle] loadNibNamed:@"main"
+                                      owner:self
+                        topLevelObjects:&_topLevelObjects];
+}
 
 - (void) awakeFromNib
 {
     NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
     NSArray *appsMenu = [defaults arrayForKey:XQuartzPrefKeyAppsMenu];
+
+    [super awakeFromNib];
 
     if (appsMenu) {
         int count = appsMenu.count;
@@ -97,7 +107,8 @@ extern char *bundle_id_prefix;
             }
 
             appsMenu = copy;
-            [defaults setObject:appsMenu forKey:XQuartzPrefKeyAppsMenu];
+            [defaults setObject:appsMenu
+                         forKey:XQuartzPrefKeyAppsMenu];
         }
 
         [self set_apps_menu:appsMenu];

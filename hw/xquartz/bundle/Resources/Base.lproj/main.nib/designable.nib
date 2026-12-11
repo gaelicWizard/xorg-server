@@ -1,36 +1,58 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<document type="com.apple.InterfaceBuilder3.Cocoa.XIB" version="3.0" toolsVersion="25509" targetRuntime="MacOSX.Cocoa" propertyAccessControl="none" useAutolayout="YES">
+<document type="com.apple.InterfaceBuilder3.Cocoa.XIB" version="3.0" toolsVersion="25408" targetRuntime="MacOSX.Cocoa" propertyAccessControl="none" useAutolayout="YES">
     <dependencies>
         <deployment version="101200" identifier="macosx"/>
-        <plugIn identifier="com.apple.InterfaceBuilder.CocoaPlugin" version="25509"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.CocoaPlugin" version="25408"/>
         <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
     </dependencies>
     <objects>
         <customObject id="-2" userLabel="File's Owner" customClass="X11Controller">
             <connections>
-                <outlet property="apps_panel" destination="285" id="Kwt-Gy-XPb"/>
+                <outlet property="apps_separator" destination="272" id="273"/>
+                <outlet property="apps_table" destination="296" id="301"/>
+                <outlet property="click_through" destination="300359" id="300392"/>
+                <outlet property="copy_menu_item" destination="157" id="300443"/>
+                <outlet property="depth" destination="382" id="389"/>
                 <outlet property="dock_apps_menu" destination="527" id="530"/>
+                <outlet property="dock_menu" destination="423" id="428"/>
                 <outlet property="dock_window_separator" destination="524" id="531"/>
+                <outlet property="enable_auth" destination="374" id="387"/>
+                <outlet property="enable_fullscreen" destination="541" id="546"/>
+                <outlet property="enable_fullscreen_menu" destination="300472" id="300474"/>
+                <outlet property="enable_keyequivs" destination="368" id="393"/>
+                <outlet property="enable_tcp" destination="375" id="388"/>
+                <outlet property="fake_buttons" destination="363" id="391"/>
+                <outlet property="focus_follows_mouse" destination="300362" id="300393"/>
+                <outlet property="focus_on_new_window" destination="300368" id="300394"/>
+                <outlet property="mainMenu" destination="29" id="e6i-kX-1i6"/>
+                <outlet property="option_sends_alt" destination="300477" id="300481"/>
                 <outlet property="prefs_panel" destination="244" id="402"/>
+                <outlet property="sync_clipboard_to_pasteboard" destination="300453" id="300461"/>
+                <outlet property="sync_keymap" destination="370" id="392"/>
+                <outlet property="sync_pasteboard" destination="300424" id="300444"/>
+                <outlet property="sync_pasteboard_to_clipboard" destination="300447" id="300462"/>
+                <outlet property="sync_pasteboard_to_primary" destination="300451" id="300463"/>
+                <outlet property="sync_primary_immediately" destination="300457" id="300464"/>
                 <outlet property="sync_text1" destination="300455" id="300470"/>
                 <outlet property="sync_text2" destination="300459" id="300471"/>
+                <outlet property="toggle_fullscreen_item" destination="544" id="549"/>
                 <outlet property="x11_about_item" destination="58" id="321"/>
             </connections>
         </customObject>
         <customObject id="-1" userLabel="First Responder" customClass="FirstResponder"/>
         <customObject id="-3" userLabel="Application" customClass="X11Application">
             <connections>
+                <outlet property="delegate" destination="-2" id="SsH-2U-Qun"/>
                 <outlet property="dockMenu" destination="423" id="bfO-GQ-fSd"/>
                 <outlet property="helpMenu" destination="420" id="bya-8S-NbY"/>
                 <outlet property="mainMenu" destination="29" id="fe3-6I-N1H"/>
-                <outlet property="servicesMenu" destination="130" id="RlN-iH-daV"/>
-                <outlet property="windowsMenu" destination="24" id="LoF-Gk-fn0"/>
+                <outlet property="windowsMenu" destination="24" id="s8e-0C-3LY"/>
             </connections>
         </customObject>
-        <menu title="MainMenu" systemMenu="main" identifier="mainMenu" id="29" userLabel="MainMenu">
+        <menu title="MainMenu" systemMenu="main" id="29" userLabel="MainMenu">
             <items>
                 <menuItem title="X11" id="56">
-                    <menu key="submenu" title="X11" systemMenu="apple" identifier="specialMenu" id="57">
+                    <menu key="submenu" title="X11" systemMenu="apple" id="57">
                         <items>
                             <menuItem title="About X11" id="58">
                                 <modifierMask key="keyEquivalentModifierMask"/>
@@ -40,14 +62,14 @@
                             </menuItem>
                             <menuItem title="Preferences..." keyEquivalent="," id="129">
                                 <connections>
-                                    <action selector="makeKeyAndOrderFront:" target="244" id="udb-ZD-5Y5"/>
+                                    <action selector="prefs_show:" target="-2" id="318"/>
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="143">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
                             <menuItem title="Services" id="131">
-                                <menu key="submenu" title="ServicesMenu" systemMenu="services" identifier="servicesMenu" id="130"/>
+                                <menu key="submenu" title="Services" systemMenu="services" id="130"/>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="144">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
@@ -55,7 +77,7 @@
                             <menuItem title="Toggle Full Screen" keyEquivalent="a" id="544">
                                 <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
                                 <connections>
-                                    <action selector="toggleFullScreen:" target="-1" id="xNd-Cr-Tui"/>
+                                    <action selector="toggle_fullscreen:" target="-2" id="548"/>
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="545">
@@ -89,290 +111,47 @@
                     </menu>
                 </menuItem>
                 <menuItem title="Applications" id="269">
-                    <menu key="submenu" title="Applications" identifier="appsMenu" id="270">
+                    <menu key="submenu" title="Applications" id="270">
                         <items>
-                            <menuItem isSeparatorItem="YES" identifier="appsSeparator" id="272">
+                            <menuItem isSeparatorItem="YES" id="272">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
                             <menuItem title="Customize..." id="305">
-                                <modifierMask key="keyEquivalentModifierMask"/>
                                 <connections>
-                                    <action selector="makeKeyAndOrderFront:" target="285" id="aZV-hI-UdB"/>
+                                    <action selector="apps_table_show:" target="-2" id="308"/>
                                 </connections>
                             </menuItem>
                         </items>
-                        <connections>
-                            <outlet property="delegate" destination="-2" id="mdW-C4-rj5"/>
-                        </connections>
                     </menu>
                 </menuItem>
-                <menuItem title="Edit" id="jnN-39-dIt">
-                    <modifierMask key="keyEquivalentModifierMask"/>
-                    <menu key="submenu" title="EditMenu" identifier="editMenu" id="mm8-Yw-Avq">
+                <menuItem title="Edit" id="163">
+                    <menu key="submenu" title="Edit" id="169">
                         <items>
-                            <menuItem title="Undo" keyEquivalent="z" id="zHX-1s-eZx">
+                            <menuItem title="Copy" keyEquivalent="c" id="157">
                                 <connections>
-                                    <action selector="undo:" target="-1" id="9f3-3Z-ini"/>
-                                    <binding destination="-3" name="hidden" keyPath="x_active" id="ZoN-9k-d9Z"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem title="Redo" keyEquivalent="Z" id="1fi-rA-XXk">
-                                <connections>
-                                    <action selector="redo:" target="-1" id="you-QA-46e"/>
-                                    <binding destination="-3" name="hidden" keyPath="x_active" id="wfL-zH-YbN"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem isSeparatorItem="YES" id="Wvc-az-mUT">
-                                <connections>
-                                    <binding destination="-3" name="hidden" keyPath="x_active" id="4QF-Il-KON"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem title="Cut" keyEquivalent="x" id="g8a-xb-Snf">
-                                <connections>
-                                    <action selector="cut:" target="-1" id="vB4-8B-0sB"/>
-                                    <binding destination="-3" name="hidden" keyPath="x_active" id="jhA-Yt-YYw"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem title="Copy" keyEquivalent="c" id="4Cb-mC-NG8">
-                                <connections>
-                                    <action selector="copy:" target="-1" id="Vat-M0-pwO"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem title="Paste" keyEquivalent="v" id="8E9-Dh-yzh">
-                                <connections>
-                                    <action selector="paste:" target="-1" id="zND-ot-m7k"/>
-                                    <binding destination="-3" name="hidden" keyPath="x_active" id="eww-f5-w1M"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem title="Paste and Match Style" keyEquivalent="V" id="cpO-S8-lwP">
-                                <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
-                                <connections>
-                                    <action selector="pasteAsPlainText:" target="-1" id="r1O-Mf-mUU"/>
-                                    <binding destination="-3" name="hidden" keyPath="x_active" id="pu1-Bq-yJ0"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem title="Delete" id="H2x-9W-qrO">
-                                <modifierMask key="keyEquivalentModifierMask"/>
-                                <connections>
-                                    <action selector="delete:" target="-1" id="Iw9-0c-y0g"/>
-                                    <binding destination="-3" name="hidden" keyPath="x_active" id="3dQ-yF-Zyz"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem title="Select All" keyEquivalent="a" id="3rO-Ep-Zvi">
-                                <connections>
-                                    <action selector="selectAll:" target="-1" id="5Ap-Jn-kxs"/>
-                                    <binding destination="-3" name="hidden" keyPath="x_active" id="wd3-5t-Yqe"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem isSeparatorItem="YES" id="ceH-f6-GLv">
-                                <connections>
-                                    <binding destination="-3" name="hidden" keyPath="x_active" id="nOI-k1-O7P"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem title="Find" id="K8A-cL-gm2">
-                                <modifierMask key="keyEquivalentModifierMask"/>
-                                <menu key="submenu" title="Find" id="Cx0-gz-W7t">
-                                    <items>
-                                        <menuItem title="Find…" tag="1" keyEquivalent="f" id="4Aj-p1-vYY">
-                                            <connections>
-                                                <action selector="performFindPanelAction:" target="-1" id="Uqd-p8-fLg"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Find and Replace…" tag="12" keyEquivalent="f" id="ggL-Wy-HVT">
-                                            <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
-                                            <connections>
-                                                <action selector="performTextFinderAction:" target="-1" id="59U-uM-DGS"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Find Next" tag="2" keyEquivalent="g" id="fef-Oy-g42">
-                                            <connections>
-                                                <action selector="performFindPanelAction:" target="-1" id="wmH-Sp-3so"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Find Previous" tag="3" keyEquivalent="G" id="LdK-4F-1Cn">
-                                            <connections>
-                                                <action selector="performFindPanelAction:" target="-1" id="Nvc-3f-WCw"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Use Selection for Find" tag="7" keyEquivalent="e" id="EXD-ix-Gea">
-                                            <connections>
-                                                <action selector="performFindPanelAction:" target="-1" id="7At-po-6Mf"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Jump to Selection" keyEquivalent="j" id="wlY-Hb-2VE">
-                                            <connections>
-                                                <action selector="centerSelectionInVisibleArea:" target="-1" id="tD0-IZ-nUr"/>
-                                            </connections>
-                                        </menuItem>
-                                    </items>
-                                </menu>
-                                <connections>
-                                    <binding destination="-3" name="hidden" keyPath="x_active" id="4X5-Fa-v2g"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem title="Spelling and Grammar" id="ks1-kI-hFD">
-                                <modifierMask key="keyEquivalentModifierMask"/>
-                                <menu key="submenu" title="Spelling" id="q7P-eM-anp">
-                                    <items>
-                                        <menuItem title="Show Spelling and Grammar" keyEquivalent=":" id="19Y-Mr-4CG">
-                                            <connections>
-                                                <action selector="showGuessPanel:" target="-1" id="OBx-bx-GJp"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Check Document Now" keyEquivalent=";" id="11l-J3-ejt">
-                                            <modifierMask key="keyEquivalentModifierMask" shift="YES" option="YES" command="YES"/>
-                                            <connections>
-                                                <action selector="checkSpelling:" target="-1" id="7kn-lS-cAc"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem isSeparatorItem="YES" id="yMS-ds-7rP"/>
-                                        <menuItem title="Check Spelling While Typing" id="rut-sa-OaT">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <connections>
-                                                <action selector="toggleContinuousSpellChecking:" target="-1" id="b7K-80-RSk"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Check Grammar With Spelling" id="CAH-vg-8wC">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <connections>
-                                                <action selector="toggleGrammarChecking:" target="-1" id="jyE-nT-Mpb"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Correct Spelling Automatically" id="RQP-bN-CG1">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <connections>
-                                                <action selector="toggleAutomaticSpellingCorrection:" target="-1" id="KiR-v2-AgJ"/>
-                                            </connections>
-                                        </menuItem>
-                                    </items>
-                                </menu>
-                                <connections>
-                                    <binding destination="-3" name="hidden" keyPath="x_active" id="9jA-rQ-jqO"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem title="Substitutions" id="vPp-VB-o8M">
-                                <modifierMask key="keyEquivalentModifierMask"/>
-                                <menu key="submenu" title="Substitutions" id="GA9-hW-SbB">
-                                    <items>
-                                        <menuItem title="Show Substitutions" id="lYO-KX-2dV">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <connections>
-                                                <action selector="orderFrontSubstitutionsPanel:" target="-1" id="G7w-Uc-WbE"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem isSeparatorItem="YES" id="MRO-BT-8Ay"/>
-                                        <menuItem title="Smart Copy/Paste" id="zGo-MS-m3d">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <connections>
-                                                <action selector="toggleSmartInsertDelete:" target="-1" id="L9r-NG-Zcq"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Smart Quotes" id="Wcb-Tq-YNh">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <connections>
-                                                <action selector="toggleAutomaticQuoteSubstitution:" target="-1" id="HTV-M9-OXl"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Smart Dashes" id="Hgw-M8-u1s">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <connections>
-                                                <action selector="toggleAutomaticDashSubstitution:" target="-1" id="wyt-2h-9uQ"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Smart Links" id="stA-2l-CPD">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <connections>
-                                                <action selector="toggleAutomaticLinkDetection:" target="-1" id="ddz-c4-3cu"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Data Detectors" id="Gh8-Xe-mgW">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <connections>
-                                                <action selector="toggleAutomaticDataDetection:" target="-1" id="NQK-qx-52B"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Text Replacement" id="cHl-9q-K81">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <connections>
-                                                <action selector="toggleAutomaticTextReplacement:" target="-1" id="cs2-dJ-SsD"/>
-                                            </connections>
-                                        </menuItem>
-                                    </items>
-                                </menu>
-                                <connections>
-                                    <binding destination="-3" name="hidden" keyPath="x_active" id="zIJ-t7-EKN"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem title="Transformations" id="ZHq-Ue-qgY">
-                                <modifierMask key="keyEquivalentModifierMask"/>
-                                <menu key="submenu" title="Transformations" id="S5p-9I-Pa3">
-                                    <items>
-                                        <menuItem title="Make Upper Case" id="cdg-yj-CJO">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <connections>
-                                                <action selector="uppercaseWord:" target="-1" id="aQV-C9-zny"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Make Lower Case" id="Eks-jY-6il">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <connections>
-                                                <action selector="lowercaseWord:" target="-1" id="Pas-aX-Gsh"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Capitalize" id="xAw-iz-Mt5">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <connections>
-                                                <action selector="capitalizeWord:" target="-1" id="ITe-Cz-u6a"/>
-                                            </connections>
-                                        </menuItem>
-                                    </items>
-                                </menu>
-                                <connections>
-                                    <binding destination="-3" name="hidden" keyPath="x_active" id="S5Y-V6-3Jy"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem title="Speech" id="BDQ-i9-I9t">
-                                <modifierMask key="keyEquivalentModifierMask"/>
-                                <menu key="submenu" title="Speech" id="uhD-Dg-gRo">
-                                    <items>
-                                        <menuItem title="Start Speaking" id="LYj-ez-Amq">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <connections>
-                                                <action selector="startSpeaking:" target="-1" id="ulR-u8-NoI"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Stop Speaking" id="F1o-mm-ApJ">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <connections>
-                                                <action selector="stopSpeaking:" target="-1" id="q17-bZ-FMb"/>
-                                            </connections>
-                                        </menuItem>
-                                    </items>
-                                </menu>
-                                <connections>
-                                    <binding destination="-3" name="hidden" keyPath="x_active" id="qQV-gD-G2N"/>
+                                    <action selector="copy:" target="-1" id="181"/>
                                 </connections>
                             </menuItem>
                         </items>
                     </menu>
                 </menuItem>
-                <menuItem title="Windows" id="19">
-                    <menu key="submenu" title="WindowsMenu" systemMenu="window" identifier="windowsMenu" id="24">
+                <menuItem title="Window" id="19">
+                    <menu key="submenu" title="Window" systemMenu="window" id="24">
                         <items>
                             <menuItem title="Close" keyEquivalent="w" id="203">
                                 <connections>
-                                    <action selector="performClose:" target="-1" id="0ro-AR-kIh"/>
+                                    <action selector="close_window:" target="-2" id="205"/>
                                 </connections>
                             </menuItem>
                             <menuItem title="Minimize" keyEquivalent="m" id="23">
                                 <connections>
-                                    <action selector="performMiniaturize:" target="-1" id="JhG-0V-LI6"/>
+                                    <action selector="minimize_window:" target="-2" id="202"/>
                                 </connections>
                             </menuItem>
                             <menuItem title="Zoom" keyEquivalent="z" id="204">
                                 <modifierMask key="keyEquivalentModifierMask" control="YES" command="YES"/>
                                 <connections>
-                                    <action selector="performZoom:" target="-1" id="7VX-B0-FKO"/>
+                                    <action selector="zoom_window:" target="-2" id="206"/>
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="92">
@@ -380,13 +159,13 @@
                             </menuItem>
                             <menuItem title="Cycle Through Windows" keyEquivalent="`" id="537">
                                 <connections>
-                                    <action selector="next_window:" target="-1" id="t6W-51-Avy"/>
+                                    <action selector="next_window:" target="-2" id="539"/>
                                 </connections>
                             </menuItem>
                             <menuItem title="Reverse Cycle Through Windows" keyEquivalent="`" id="538">
                                 <modifierMask key="keyEquivalentModifierMask" shift="YES" command="YES"/>
                                 <connections>
-                                    <action selector="previous_window:" target="-1" id="ksG-Xr-2Dn"/>
+                                    <action selector="previous_window:" target="-2" id="540"/>
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="536">
@@ -394,18 +173,18 @@
                             </menuItem>
                             <menuItem title="Bring All to Front" id="5">
                                 <connections>
-                                    <action selector="arrangeInFront:" target="-1" id="7ZG-aa-AKu"/>
+                                    <action selector="bring_to_front:" target="-2" id="207"/>
                                 </connections>
                             </menuItem>
                         </items>
                     </menu>
                 </menuItem>
                 <menuItem title="Help" id="419">
-                    <menu key="submenu" title="HelpMenu" identifier="helpMenu" id="420">
+                    <menu key="submenu" title="Help" id="420">
                         <items>
                             <menuItem title="X11 Help" id="421">
                                 <connections>
-                                    <action selector="showHelp:" target="-3" id="unr-Be-wEY"/>
+                                    <action selector="x11_help:" target="-2" id="422"/>
                                 </connections>
                             </menuItem>
                         </items>
@@ -414,10 +193,10 @@
             </items>
             <point key="canvasLocation" x="74" y="114"/>
         </menu>
-        <window identifier="PrefsPanel" title="X11 Preferences" allowsToolTipsWhenApplicationIsInactive="NO" autorecalculatesKeyViewLoop="NO" deferred="NO" releasedWhenClosed="NO" visibleAtLaunch="NO" frameAutosaveName="x11_prefs" animationBehavior="default" id="244" userLabel="PrefsPanel" customClass="NSPanel">
+        <window title="X11 Preferences" allowsToolTipsWhenApplicationIsInactive="NO" autorecalculatesKeyViewLoop="NO" deferred="NO" releasedWhenClosed="NO" visibleAtLaunch="NO" frameAutosaveName="x11_prefs" animationBehavior="default" id="244" userLabel="PrefsPanel" customClass="NSPanel">
             <windowStyleMask key="styleMask" titled="YES" closable="YES"/>
             <windowPositionMask key="initialPositionMask" leftStrut="YES" rightStrut="YES" topStrut="YES" bottomStrut="YES"/>
-            <rect key="contentRect" x="266" y="690" width="484" height="308"/>
+            <rect key="contentRect" x="266" y="364" width="484" height="308"/>
             <rect key="screenRect" x="0.0" y="0.0" width="2240" height="1229"/>
             <value key="minSize" type="size" width="320" height="240"/>
             <view key="contentView" id="245">
@@ -440,11 +219,20 @@
                                             <buttonCell key="cell" type="check" title="Emulate three button mouse" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="100363">
                                                 <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
                                                 <font key="font" metaFont="system"/>
-                                                <connections>
-                                                    <binding destination="vdu-h1-bTY" name="value" keyPath="values.enable_fake_buttons" id="aXG-5D-frq"/>
-                                                </connections>
                                             </buttonCell>
+                                            <connections>
+                                                <action selector="prefs_changed:" target="-2" id="394"/>
+                                            </connections>
                                         </button>
+                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="364">
+                                            <rect key="frame" x="36" y="60" width="385" height="31"/>
+                                            <autoresizingMask key="autoresizingMask"/>
+                                            <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="When enabled, menu bar key equivalents may interfere with X11 applications that use the Meta modifier." id="100364">
+                                                <font key="font" metaFont="smallSystem"/>
+                                                <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
+                                                <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
+                                            </textFieldCell>
+                                        </textField>
                                         <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="365">
                                             <rect key="frame" x="36" y="162" width="385" height="42"/>
                                             <autoresizingMask key="autoresizingMask"/>
@@ -456,16 +244,16 @@
                                                 <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                                             </textFieldCell>
                                         </textField>
-                                        <button imageHugsTitle="YES" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="370">
-                                            <rect key="frame" x="18" y="146" width="402" height="18"/>
+                                        <button imageHugsTitle="YES" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="368">
+                                            <rect key="frame" x="18" y="97" width="402" height="18"/>
                                             <autoresizingMask key="autoresizingMask"/>
-                                            <buttonCell key="cell" type="check" title="Follow system keyboard layout" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="100370">
+                                            <buttonCell key="cell" type="check" title="Enable key equivalents under X11" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="100368">
                                                 <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
                                                 <font key="font" metaFont="system"/>
-                                                <connections>
-                                                    <binding destination="vdu-h1-bTY" name="value" keyPath="values.sync_keymap" id="zrk-UR-atp"/>
-                                                </connections>
                                             </buttonCell>
+                                            <connections>
+                                                <action selector="prefs_changed:" target="-2" id="396"/>
+                                            </connections>
                                         </button>
                                         <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="369">
                                             <rect key="frame" x="36" y="126" width="385" height="14"/>
@@ -476,21 +264,21 @@
                                                 <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                                             </textFieldCell>
                                         </textField>
-                                        <button imageHugsTitle="YES" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="368">
-                                            <rect key="frame" x="18" y="97" width="402" height="18"/>
+                                        <button imageHugsTitle="YES" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="370">
+                                            <rect key="frame" x="18" y="146" width="402" height="18"/>
                                             <autoresizingMask key="autoresizingMask"/>
-                                            <buttonCell key="cell" type="check" title="Enable key equivalents under X11" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="100368">
+                                            <buttonCell key="cell" type="check" title="Follow system keyboard layout" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="100370">
                                                 <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
                                                 <font key="font" metaFont="system"/>
-                                                <connections>
-                                                    <binding destination="vdu-h1-bTY" name="value" keyPath="values.enable_key_equivalents" id="6VH-sv-QyS"/>
-                                                </connections>
                                             </buttonCell>
+                                            <connections>
+                                                <action selector="prefs_changed:" target="-2" id="395"/>
+                                            </connections>
                                         </button>
-                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="364">
-                                            <rect key="frame" x="36" y="60" width="385" height="31"/>
+                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="300476">
+                                            <rect key="frame" x="36" y="-1" width="385" height="31"/>
                                             <autoresizingMask key="autoresizingMask"/>
-                                            <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="When enabled, menu bar key equivalents may interfere with X11 applications that use the Meta modifier." id="100364">
+                                            <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="When enabled, the option keys send Alt_L and Alt_R X11 key symbols instead of Mode_switch." id="300479">
                                                 <font key="font" metaFont="smallSystem"/>
                                                 <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
                                                 <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
@@ -502,20 +290,11 @@
                                             <buttonCell key="cell" type="check" title="Option keys send Alt_L and Alt_R" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="300478">
                                                 <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
                                                 <font key="font" metaFont="system"/>
-                                                <connections>
-                                                    <binding destination="vdu-h1-bTY" name="value" keyPath="values.option_sends_alt" id="k9K-E1-yem"/>
-                                                </connections>
                                             </buttonCell>
+                                            <connections>
+                                                <action selector="prefs_changed:" target="-2" id="300480"/>
+                                            </connections>
                                         </button>
-                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="300476">
-                                            <rect key="frame" x="36" y="-1" width="385" height="31"/>
-                                            <autoresizingMask key="autoresizingMask"/>
-                                            <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="When enabled, the option keys send Alt_L and Alt_R X11 key symbols instead of Mode_switch." id="300479">
-                                                <font key="font" metaFont="smallSystem"/>
-                                                <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                            </textFieldCell>
-                                        </textField>
                                     </subviews>
                                 </view>
                             </tabViewItem>
@@ -524,15 +303,6 @@
                                     <rect key="frame" x="10" y="33" width="438" height="246"/>
                                     <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                                     <subviews>
-                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="51" translatesAutoresizingMaskIntoConstraints="NO" id="385">
-                                            <rect key="frame" x="17" y="205" width="55" height="20"/>
-                                            <autoresizingMask key="autoresizingMask"/>
-                                            <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="Colors:" id="100385">
-                                                <font key="font" metaFont="system"/>
-                                                <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                            </textFieldCell>
-                                        </textField>
                                         <popUpButton imageHugsTitle="YES" verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="382">
                                             <rect key="frame" x="74" y="202" width="128" height="26"/>
                                             <autoresizingMask key="autoresizingMask"/>
@@ -546,18 +316,20 @@
                                                         <menuItem title="Millions" tag="24" id="381"/>
                                                     </items>
                                                 </menu>
-                                                <connections>
-                                                    <binding destination="vdu-h1-bTY" name="selectedTag" keyPath="values.depth" id="ixe-Rr-cNa">
-                                                        <dictionary key="options">
-                                                            <bool key="NSAllowsEditingMultipleValuesSelection" value="NO"/>
-                                                            <integer key="NSMultipleValuesPlaceholder" value="-1"/>
-                                                            <integer key="NSNoSelectionPlaceholder" value="-1"/>
-                                                            <integer key="NSNotApplicablePlaceholder" value="-1"/>
-                                                        </dictionary>
-                                                    </binding>
-                                                </connections>
                                             </popUpButtonCell>
+                                            <connections>
+                                                <action selector="prefs_changed:" target="-2" id="398"/>
+                                            </connections>
                                         </popUpButton>
+                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="51" translatesAutoresizingMaskIntoConstraints="NO" id="385">
+                                            <rect key="frame" x="17" y="205" width="55" height="20"/>
+                                            <autoresizingMask key="autoresizingMask"/>
+                                            <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="Colors:" id="100385">
+                                                <font key="font" metaFont="system"/>
+                                                <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
+                                                <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
+                                            </textFieldCell>
+                                        </textField>
                                         <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="388" translatesAutoresizingMaskIntoConstraints="NO" id="386">
                                             <rect key="frame" x="36" y="183" width="392" height="14"/>
                                             <autoresizingMask key="autoresizingMask"/>
@@ -573,16 +345,20 @@
                                             <buttonCell key="cell" type="check" title="Full-screen mode" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="100541">
                                                 <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
                                                 <font key="font" metaFont="system"/>
-                                                <connections>
-                                                    <binding destination="vdu-h1-bTY" name="value" keyPath="values.rootless" id="3ut-zE-9ZD">
-                                                        <dictionary key="options">
-                                                            <string key="NSValueTransformerName">NSNegateBoolean</string>
-                                                        </dictionary>
-                                                    </binding>
-                                                </connections>
                                             </buttonCell>
                                             <connections>
                                                 <action selector="enable_fullscreen_changed:" target="-2" id="547"/>
+                                            </connections>
+                                        </button>
+                                        <button imageHugsTitle="YES" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="300472">
+                                            <rect key="frame" x="37" y="83" width="409" height="23"/>
+                                            <autoresizingMask key="autoresizingMask"/>
+                                            <buttonCell key="cell" type="check" title="Auto-show menu bar in full-screen mode" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="300473">
+                                                <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
+                                                <font key="font" metaFont="system"/>
+                                            </buttonCell>
+                                            <connections>
+                                                <action selector="prefs_changed:" target="-2" id="300475"/>
                                             </connections>
                                         </button>
                                         <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="543">
@@ -594,40 +370,26 @@
                                                 <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                                             </textFieldCell>
                                         </textField>
-                                        <button imageHugsTitle="YES" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="300472">
-                                            <rect key="frame" x="37" y="83" width="409" height="23"/>
-                                            <autoresizingMask key="autoresizingMask"/>
-                                            <buttonCell key="cell" type="check" title="Auto-show menu bar in full-screen mode" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="300473">
-                                                <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
-                                                <font key="font" metaFont="system"/>
-                                                <connections>
-                                                    <binding destination="vdu-h1-bTY" name="value" keyPath="values.fullscreen_menu" id="6EM-1s-EB9"/>
-                                                </connections>
-                                            </buttonCell>
-                                            <connections>
-                                                <binding destination="vdu-h1-bTY" name="enabled" keyPath="values.rootless" id="SyE-in-Ec7"/>
-                                            </connections>
-                                        </button>
                                     </subviews>
                                 </view>
                             </tabViewItem>
                             <tabViewItem label="Pasteboard" identifier="2" id="300421">
                                 <view key="view" id="300422">
                                     <rect key="frame" x="10" y="33" width="438" height="246"/>
-                                    <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                                    <autoresizingMask key="autoresizingMask"/>
                                     <subviews>
-                                        <button imageHugsTitle="YES" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="300424">
+                                        <button imageHugsTitle="YES" translatesAutoresizingMaskIntoConstraints="NO" id="300424">
                                             <rect key="frame" x="18" y="222" width="409" height="23"/>
                                             <autoresizingMask key="autoresizingMask"/>
                                             <buttonCell key="cell" type="check" title="Enable syncing" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="300440">
                                                 <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
                                                 <font key="font" metaFont="system"/>
-                                                <connections>
-                                                    <binding destination="vdu-h1-bTY" name="value" keyPath="values.sync_pasteboard" id="bLJ-87-z1D"/>
-                                                </connections>
                                             </buttonCell>
+                                            <connections>
+                                                <action selector="prefs_changed:" target="-2" id="300465"/>
+                                            </connections>
                                         </button>
-                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="300423">
+                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="300423">
                                             <rect key="frame" x="36" y="188" width="385" height="28"/>
                                             <autoresizingMask key="autoresizingMask"/>
                                             <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="Enables the &quot;copy&quot; menu item and allows for syncing between the OSX Pasteboard and the X11 CLIPBOARD and PRIMARY buffers." id="300441">
@@ -636,21 +398,51 @@
                                                 <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                                             </textFieldCell>
                                         </textField>
-                                        <button imageHugsTitle="YES" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="300453">
+                                        <button imageHugsTitle="YES" translatesAutoresizingMaskIntoConstraints="NO" id="300447">
+                                            <rect key="frame" x="34" y="96" width="409" height="23"/>
+                                            <autoresizingMask key="autoresizingMask"/>
+                                            <buttonCell key="cell" type="check" title="Update CLIPBOARD when Pasteboard changes" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="300450">
+                                                <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
+                                                <font key="font" metaFont="system"/>
+                                            </buttonCell>
+                                            <connections>
+                                                <action selector="prefs_changed:" target="-2" id="300467"/>
+                                            </connections>
+                                        </button>
+                                        <button imageHugsTitle="YES" translatesAutoresizingMaskIntoConstraints="NO" id="300451">
+                                            <rect key="frame" x="34" y="71" width="409" height="23"/>
+                                            <autoresizingMask key="autoresizingMask"/>
+                                            <buttonCell key="cell" type="check" title="Update PRIMARY (middle-click) when Pasteboard changes" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="300452">
+                                                <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
+                                                <font key="font" metaFont="system"/>
+                                            </buttonCell>
+                                            <connections>
+                                                <action selector="prefs_changed:" target="-2" id="300468"/>
+                                            </connections>
+                                        </button>
+                                        <button imageHugsTitle="YES" translatesAutoresizingMaskIntoConstraints="NO" id="300457">
+                                            <rect key="frame" x="34" y="46" width="409" height="23"/>
+                                            <autoresizingMask key="autoresizingMask"/>
+                                            <buttonCell key="cell" type="check" title="Update Pasteboard immediately when new text is selected" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="300458">
+                                                <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
+                                                <font key="font" metaFont="system"/>
+                                            </buttonCell>
+                                            <connections>
+                                                <action selector="prefs_changed:" target="-2" id="300469"/>
+                                            </connections>
+                                        </button>
+                                        <button imageHugsTitle="YES" translatesAutoresizingMaskIntoConstraints="NO" id="300453">
                                             <rect key="frame" x="34" y="159" width="409" height="23"/>
                                             <autoresizingMask key="autoresizingMask"/>
                                             <buttonCell key="cell" type="check" title="Update Pasteboard when CLIPBOARD changes" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="300454">
                                                 <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
                                                 <font key="font" metaFont="system"/>
-                                                <connections>
-                                                    <binding destination="vdu-h1-bTY" name="value" keyPath="values.sync_clipboard_to_pasteboard" id="JN5-Ow-kva"/>
-                                                </connections>
                                             </buttonCell>
                                             <connections>
-                                                <binding destination="vdu-h1-bTY" name="enabled" keyPath="values.sync_pasteboard" id="vcF-cA-hkr"/>
+                                                <action selector="prefs_changed:" target="-2" id="300466"/>
                                             </connections>
                                         </button>
-                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="300455">
+                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="300455">
                                             <rect key="frame" x="48" y="125" width="385" height="28"/>
                                             <autoresizingMask key="autoresizingMask"/>
                                             <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="Disable this option if you want to use xclipboard, klipper, or any other X11 clipboard manager." id="300456">
@@ -658,53 +450,8 @@
                                                 <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
                                                 <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                                             </textFieldCell>
-                                            <connections>
-                                                <binding destination="vdu-h1-bTY" name="enabled" keyPath="values.sync_pasteboard" id="yDO-l3-4A0"/>
-                                            </connections>
                                         </textField>
-                                        <button imageHugsTitle="YES" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="300447">
-                                            <rect key="frame" x="34" y="96" width="409" height="23"/>
-                                            <autoresizingMask key="autoresizingMask"/>
-                                            <buttonCell key="cell" type="check" title="Update CLIPBOARD when Pasteboard changes" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="300450">
-                                                <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
-                                                <font key="font" metaFont="system"/>
-                                                <connections>
-                                                    <binding destination="vdu-h1-bTY" name="value" keyPath="values.sync_pasteboard_to_clipboard" id="9jZ-7e-rt2"/>
-                                                </connections>
-                                            </buttonCell>
-                                            <connections>
-                                                <binding destination="vdu-h1-bTY" name="enabled" keyPath="values.sync_pasteboard" id="tFJ-XF-pYa"/>
-                                            </connections>
-                                        </button>
-                                        <button imageHugsTitle="YES" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="300451">
-                                            <rect key="frame" x="34" y="71" width="409" height="23"/>
-                                            <autoresizingMask key="autoresizingMask"/>
-                                            <buttonCell key="cell" type="check" title="Update PRIMARY (middle-click) when Pasteboard changes" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="300452">
-                                                <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
-                                                <font key="font" metaFont="system"/>
-                                                <connections>
-                                                    <binding destination="vdu-h1-bTY" name="value" keyPath="values.sync_pasteboard_to_primary" id="vaB-Yz-dnF"/>
-                                                </connections>
-                                            </buttonCell>
-                                            <connections>
-                                                <binding destination="vdu-h1-bTY" name="enabled" keyPath="values.sync_pasteboard" id="OSj-gD-PCJ"/>
-                                            </connections>
-                                        </button>
-                                        <button imageHugsTitle="YES" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="300457">
-                                            <rect key="frame" x="34" y="46" width="409" height="23"/>
-                                            <autoresizingMask key="autoresizingMask"/>
-                                            <buttonCell key="cell" type="check" title="Update Pasteboard immediately when new text is selected" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="300458">
-                                                <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
-                                                <font key="font" metaFont="system"/>
-                                                <connections>
-                                                    <binding destination="vdu-h1-bTY" name="value" keyPath="values.sync_primary_on_select" id="7Zr-re-89Z"/>
-                                                </connections>
-                                            </buttonCell>
-                                            <connections>
-                                                <binding destination="vdu-h1-bTY" name="enabled" keyPath="values.sync_pasteboard" id="DIY-ie-emE"/>
-                                            </connections>
-                                        </button>
-                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="366" translatesAutoresizingMaskIntoConstraints="NO" id="300459">
+                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" preferredMaxLayoutWidth="366" translatesAutoresizingMaskIntoConstraints="NO" id="300459">
                                             <rect key="frame" x="48" y="14" width="370" height="28"/>
                                             <autoresizingMask key="autoresizingMask"/>
                                             <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="Due to limitations in the X11 protocol, this option may not always work in some applications." id="300460">
@@ -712,9 +459,6 @@
                                                 <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
                                                 <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                                             </textFieldCell>
-                                            <connections>
-                                                <binding destination="vdu-h1-bTY" name="enabled" keyPath="values.sync_pasteboard" id="2al-2a-KDD"/>
-                                            </connections>
                                         </textField>
                                     </subviews>
                                 </view>
@@ -722,20 +466,20 @@
                             <tabViewItem label="Windows" identifier="2" id="300337">
                                 <view key="view" id="300338">
                                     <rect key="frame" x="10" y="33" width="438" height="246"/>
-                                    <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                                    <autoresizingMask key="autoresizingMask"/>
                                     <subviews>
-                                        <button imageHugsTitle="YES" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="300359">
+                                        <button imageHugsTitle="YES" translatesAutoresizingMaskIntoConstraints="NO" id="300359">
                                             <rect key="frame" x="15" y="212" width="402" height="18"/>
                                             <autoresizingMask key="autoresizingMask"/>
                                             <buttonCell key="cell" type="check" title="Click-through Inactive Windows" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="300360">
                                                 <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
                                                 <font key="font" metaFont="system"/>
-                                                <connections>
-                                                    <binding destination="vdu-h1-bTY" name="value" keyPath="values.wm_click_through" id="7dx-hg-L4r"/>
-                                                </connections>
                                             </buttonCell>
+                                            <connections>
+                                                <action selector="prefs_changed:" target="-2" id="300389"/>
+                                            </connections>
                                         </button>
-                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="300358">
+                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="300358">
                                             <rect key="frame" x="23" y="175" width="385" height="31"/>
                                             <autoresizingMask key="autoresizingMask"/>
                                             <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" id="300361">
@@ -745,18 +489,18 @@
                                                 <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                                             </textFieldCell>
                                         </textField>
-                                        <button imageHugsTitle="YES" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="300362">
+                                        <button imageHugsTitle="YES" translatesAutoresizingMaskIntoConstraints="NO" id="300362">
                                             <rect key="frame" x="15" y="151" width="402" height="18"/>
                                             <autoresizingMask key="autoresizingMask"/>
                                             <buttonCell key="cell" type="check" title="Focus Follows Mouse" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="300363">
                                                 <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
                                                 <font key="font" metaFont="system"/>
-                                                <connections>
-                                                    <binding destination="vdu-h1-bTY" name="value" keyPath="values.wm_ffm" id="49B-Ak-d0Q"/>
-                                                </connections>
                                             </buttonCell>
+                                            <connections>
+                                                <action selector="prefs_changed:" target="-2" id="300390"/>
+                                            </connections>
                                         </button>
-                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="300364">
+                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="300364">
                                             <rect key="frame" x="23" y="128" width="385" height="17"/>
                                             <autoresizingMask key="autoresizingMask"/>
                                             <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="X11 window focus follows the cursor.  This has some adverse effects." id="300365">
@@ -765,18 +509,18 @@
                                                 <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                                             </textFieldCell>
                                         </textField>
-                                        <button imageHugsTitle="YES" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="300368">
+                                        <button imageHugsTitle="YES" translatesAutoresizingMaskIntoConstraints="NO" id="300368">
                                             <rect key="frame" x="15" y="107" width="402" height="18"/>
                                             <autoresizingMask key="autoresizingMask"/>
                                             <buttonCell key="cell" type="check" title="Focus On New Windows" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="300369">
                                                 <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
                                                 <font key="font" metaFont="system"/>
-                                                <connections>
-                                                    <binding destination="vdu-h1-bTY" name="value" keyPath="values.wm_focus_on_new_window" id="dMQ-xK-NxF"/>
-                                                </connections>
                                             </buttonCell>
+                                            <connections>
+                                                <action selector="prefs_changed:" target="-2" id="300391"/>
+                                            </connections>
                                         </button>
-                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="300370">
+                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="300370">
                                             <rect key="frame" x="23" y="73" width="385" height="28"/>
                                             <autoresizingMask key="autoresizingMask"/>
                                             <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" id="300371">
@@ -792,24 +536,31 @@
                             <tabViewItem label="Security" identifier="" id="353">
                                 <view key="view" id="354">
                                     <rect key="frame" x="10" y="33" width="438" height="246"/>
-                                    <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                                    <autoresizingMask key="autoresizingMask"/>
                                     <subviews>
-                                        <button imageHugsTitle="YES" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="374">
+                                        <button imageHugsTitle="YES" translatesAutoresizingMaskIntoConstraints="NO" id="374">
                                             <rect key="frame" x="18" y="210" width="402" height="18"/>
                                             <autoresizingMask key="autoresizingMask"/>
                                             <buttonCell key="cell" type="check" title="Authenticate connections" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="100374">
                                                 <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
                                                 <font key="font" metaFont="system"/>
-                                                <connections>
-                                                    <binding destination="vdu-h1-bTY" name="value" keyPath="values.no_auth" id="OdG-7P-hvw">
-                                                        <dictionary key="options">
-                                                            <string key="NSValueTransformerName">NSNegateBoolean</string>
-                                                        </dictionary>
-                                                    </binding>
-                                                </connections>
                                             </buttonCell>
+                                            <connections>
+                                                <action selector="prefs_changed:" target="-2" id="399"/>
+                                            </connections>
                                         </button>
-                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="376">
+                                        <button imageHugsTitle="YES" translatesAutoresizingMaskIntoConstraints="NO" id="375">
+                                            <rect key="frame" x="18" y="133" width="402" height="18"/>
+                                            <autoresizingMask key="autoresizingMask"/>
+                                            <buttonCell key="cell" type="check" title="Allow connections from network clients" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="100375">
+                                                <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
+                                                <font key="font" metaFont="system"/>
+                                            </buttonCell>
+                                            <connections>
+                                                <action selector="prefs_changed:" target="-2" id="401"/>
+                                            </connections>
+                                        </button>
+                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="376">
                                             <rect key="frame" x="36" y="162" width="385" height="42"/>
                                             <autoresizingMask key="autoresizingMask"/>
                                             <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" id="100376">
@@ -819,22 +570,7 @@
                                                 <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                                             </textFieldCell>
                                         </textField>
-                                        <button imageHugsTitle="YES" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="375">
-                                            <rect key="frame" x="18" y="133" width="402" height="18"/>
-                                            <autoresizingMask key="autoresizingMask"/>
-                                            <buttonCell key="cell" type="check" title="Allow connections from network clients" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="100375">
-                                                <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
-                                                <font key="font" metaFont="system"/>
-                                                <connections>
-                                                    <binding destination="vdu-h1-bTY" name="value" keyPath="values.nolisten_tcp" id="eoS-Og-NNk">
-                                                        <dictionary key="options">
-                                                            <string key="NSValueTransformerName">NSNegateBoolean</string>
-                                                        </dictionary>
-                                                    </binding>
-                                                </connections>
-                                            </buttonCell>
-                                        </button>
-                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="377">
+                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="377">
                                             <rect key="frame" x="36" y="85" width="385" height="42"/>
                                             <autoresizingMask key="autoresizingMask"/>
                                             <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" id="100377">
@@ -844,7 +580,7 @@
                                                 <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                                             </textFieldCell>
                                         </textField>
-                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="400" translatesAutoresizingMaskIntoConstraints="NO" id="379">
+                                        <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" preferredMaxLayoutWidth="400" translatesAutoresizingMaskIntoConstraints="NO" id="379">
                                             <rect key="frame" x="20" y="-16" width="404" height="14"/>
                                             <autoresizingMask key="autoresizingMask"/>
                                             <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="These options take effect when X11 is next launched." id="100379">
@@ -862,7 +598,7 @@
             </view>
             <point key="canvasLocation" x="27" y="369"/>
         </window>
-        <window identifier="EditPrograms" title="X11 Application Menu" allowsToolTipsWhenApplicationIsInactive="NO" autorecalculatesKeyViewLoop="NO" deferred="NO" releasedWhenClosed="NO" visibleAtLaunch="NO" frameAutosaveName="x11_apps" animationBehavior="default" id="285" userLabel="EditPrograms" customClass="NSPanel">
+        <window title="X11 Application Menu" allowsToolTipsWhenApplicationIsInactive="NO" autorecalculatesKeyViewLoop="NO" deferred="NO" releasedWhenClosed="NO" visibleAtLaunch="NO" frameAutosaveName="x11_apps" animationBehavior="default" id="285" userLabel="EditPrograms" customClass="NSPanel">
             <windowStyleMask key="styleMask" titled="YES" closable="YES" resizable="YES"/>
             <windowPositionMask key="initialPositionMask" leftStrut="YES" rightStrut="YES" topStrut="YES" bottomStrut="YES"/>
             <rect key="contentRect" x="302" y="440" width="454" height="271"/>
@@ -872,17 +608,6 @@
                 <rect key="frame" x="0.0" y="0.0" width="454" height="271"/>
                 <autoresizingMask key="autoresizingMask"/>
                 <subviews>
-                    <button imageHugsTitle="YES" verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="310">
-                        <rect key="frame" x="340" y="223" width="100" height="32"/>
-                        <autoresizingMask key="autoresizingMask" flexibleMinX="YES" flexibleMinY="YES"/>
-                        <buttonCell key="cell" type="push" title="Add Item" bezelStyle="rounded" alignment="center" state="on" borderStyle="border" inset="2" id="100310">
-                            <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
-                            <font key="font" metaFont="system"/>
-                        </buttonCell>
-                        <connections>
-                            <action selector="add:" target="B7q-6w-79a" id="FMW-cE-kzm"/>
-                        </connections>
-                    </button>
                     <button imageHugsTitle="YES" verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="292">
                         <rect key="frame" x="340" y="191" width="100" height="32"/>
                         <autoresizingMask key="autoresizingMask" flexibleMinX="YES" flexibleMinY="YES"/>
@@ -890,6 +615,9 @@
                             <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
                             <font key="font" metaFont="system"/>
                         </buttonCell>
+                        <connections>
+                            <action selector="apps_table_duplicate:" target="-2" id="304"/>
+                        </connections>
                     </button>
                     <button imageHugsTitle="YES" verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="293">
                         <rect key="frame" x="340" y="159" width="100" height="32"/>
@@ -899,8 +627,7 @@
                             <font key="font" metaFont="system"/>
                         </buttonCell>
                         <connections>
-                            <action selector="remove:" target="B7q-6w-79a" id="MAX-j3-SkX"/>
-                            <binding destination="B7q-6w-79a" name="enabled" keyPath="canRemove" id="6Qc-RK-5Rb"/>
+                            <action selector="apps_table_delete:" target="-2" id="303"/>
                         </connections>
                     </button>
                     <scrollView fixedFrame="YES" horizontalLineScroll="19" horizontalPageScroll="10" verticalLineScroll="19" verticalPageScroll="10" usesPredominantAxisScrolling="NO" translatesAutoresizingMaskIntoConstraints="NO" id="295">
@@ -908,9 +635,9 @@
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <clipView key="contentView" id="pFz-p0-8Hk">
                             <rect key="frame" x="1" y="1" width="316" height="229"/>
-                            <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                            <autoresizingMask key="autoresizingMask"/>
                             <subviews>
-                                <tableView identifier="EditorTableView" verticalHuggingPriority="750" allowsExpansionToolTips="YES" alternatingRowBackgroundColors="YES" columnReordering="NO" multipleSelection="NO" autosaveColumns="NO" headerView="300295" id="296">
+                                <tableView verticalHuggingPriority="750" allowsExpansionToolTips="YES" columnReordering="NO" multipleSelection="NO" autosaveColumns="NO" headerView="300295" id="296">
                                     <rect key="frame" x="0.0" y="0.0" width="316" height="201"/>
                                     <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                                     <size key="intercellSpacing" width="3" height="2"/>
@@ -928,9 +655,6 @@
                                                 <color key="backgroundColor" white="1" alpha="1" colorSpace="calibratedWhite"/>
                                             </textFieldCell>
                                             <tableColumnResizingMask key="resizingMask" resizeWithTable="YES" userResizable="YES"/>
-                                            <connections>
-                                                <binding destination="B7q-6w-79a" name="value" keyPath="arrangedObjects.title" id="67k-ld-gTb"/>
-                                            </connections>
                                         </tableColumn>
                                         <tableColumn width="86.5" minWidth="40" maxWidth="1000" id="297">
                                             <tableHeaderCell key="headerCell" lineBreakMode="truncatingTail" borderStyle="border" alignment="left" title="Command">
@@ -943,9 +667,6 @@
                                                 <color key="backgroundColor" white="1" alpha="1" colorSpace="calibratedWhite"/>
                                             </textFieldCell>
                                             <tableColumnResizingMask key="resizingMask" resizeWithTable="YES" userResizable="YES"/>
-                                            <connections>
-                                                <binding destination="B7q-6w-79a" name="value" keyPath="arrangedObjects.command" id="J6f-3c-nHJ"/>
-                                            </connections>
                                         </tableColumn>
                                         <tableColumn width="58.5" minWidth="10" maxWidth="1000" id="535">
                                             <tableHeaderCell key="headerCell" lineBreakMode="truncatingTail" borderStyle="border" alignment="left" title="Shortcut">
@@ -958,15 +679,8 @@
                                                 <color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog"/>
                                             </textFieldCell>
                                             <tableColumnResizingMask key="resizingMask" resizeWithTable="YES" userResizable="YES"/>
-                                            <connections>
-                                                <binding destination="B7q-6w-79a" name="value" keyPath="arrangedObjects.hotkey" id="qdV-HN-Cc5"/>
-                                            </connections>
                                         </tableColumn>
                                     </tableColumns>
-                                    <connections>
-                                        <binding destination="B7q-6w-79a" name="content" keyPath="arrangedObjects" id="sxL-Zm-sln"/>
-                                        <binding destination="B7q-6w-79a" name="selectionIndexes" keyPath="selectionIndexes" previousBinding="sxL-Zm-sln" id="FJU-V7-sb8"/>
-                                    </connections>
                                 </tableView>
                             </subviews>
                         </clipView>
@@ -983,49 +697,42 @@
                             <autoresizingMask key="autoresizingMask"/>
                         </tableHeaderView>
                     </scrollView>
+                    <button imageHugsTitle="YES" verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="310">
+                        <rect key="frame" x="340" y="223" width="100" height="32"/>
+                        <autoresizingMask key="autoresizingMask" flexibleMinX="YES" flexibleMinY="YES"/>
+                        <buttonCell key="cell" type="push" title="Add Item" bezelStyle="rounded" alignment="center" state="on" borderStyle="border" inset="2" id="100310">
+                            <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
+                            <font key="font" metaFont="system"/>
+                        </buttonCell>
+                        <connections>
+                            <action selector="apps_table_new:" target="-2" id="311"/>
+                        </connections>
+                    </button>
                 </subviews>
             </view>
             <point key="canvasLocation" x="-523" y="351"/>
         </window>
-        <menu title="DockMenu" identifier="dockMenu" id="423" userLabel="DockMenu">
+        <menu title="Menu" id="423" userLabel="DockMenu">
             <items>
                 <menuItem isSeparatorItem="YES" id="524">
                     <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                 </menuItem>
                 <menuItem title="Applications" id="526">
-                    <menu key="submenu" title="DockAppsMenu" identifier="dockApps" id="527">
+                    <menu key="submenu" title="Applications" id="527">
                         <items>
-                            <menuItem isSeparatorItem="YES" identifier="appsSeparator" id="533">
+                            <menuItem isSeparatorItem="YES" id="533">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
                             <menuItem title="Customize…" id="532">
                                 <connections>
-                                    <action selector="makeKeyAndOrderFront:" target="285" id="org-T2-aP3"/>
+                                    <action selector="apps_table_show:" target="-2" id="534"/>
                                 </connections>
                             </menuItem>
                         </items>
-                        <connections>
-                            <outlet property="delegate" destination="-2" id="YZC-zH-GzQ"/>
-                        </connections>
                     </menu>
                 </menuItem>
             </items>
-            <point key="canvasLocation" x="-792" y="132"/>
+            <point key="canvasLocation" x="-343" y="331"/>
         </menu>
-        <arrayController automaticallyPreparesContent="YES" id="B7q-6w-79a">
-            <declaredKeys>
-                <string>title</string>
-                <string>command</string>
-                <string>hotkey</string>
-            </declaredKeys>
-            <connections>
-                <binding destination="vdu-h1-bTY" name="contentArray" keyPath="values.apps_menu" id="Ze1-sB-4zz">
-                    <dictionary key="options">
-                        <bool key="NSHandlesContentAsCompoundValue" value="YES"/>
-                    </dictionary>
-                </binding>
-            </connections>
-        </arrayController>
-        <userDefaultsController representsSharedInstance="YES" id="vdu-h1-bTY"/>
     </objects>
 </document>

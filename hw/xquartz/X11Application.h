@@ -56,11 +56,15 @@
 /* By directly referencing X11Controller from X11Application, we avoid ensure the compiler doesn't think X11Controller is dead code. */
 @property (nullable, weak) X11Controller<NSApplicationDelegate> *delegate;
 @property (nullable, strong) IBOutlet NSMenu *mainMenu;
+@property (nullable, strong) IBOutlet NSMenu *helpMenu;
+@property (nullable, strong) IBOutlet NSMenu *windowsMenu;
+@property (nullable, strong) IBOutlet NSMenu *servicesMenu;
+- (IBAction)orderFrontStandardAboutPanel:(nullable id)sender;
+
+@property (nullable, readonly, strong) NSUserDefaults *const defaults;
 
 - (instancetype)init NS_UNAVAILABLE;
 + (instancetype)new NS_UNAVAILABLE;
-
-@end
 
 extern X11Application * X11App;
 
@@ -112,5 +116,7 @@ int
 X11ApplicationMain(int argc, char **argv, char **envp);
 
 extern Bool XQuartzScrollInDeviceDirection;
+
+@end
 
 #endif /* X11APPLICATION_H */

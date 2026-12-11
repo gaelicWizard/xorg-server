@@ -200,6 +200,9 @@ struct message_struct {
 
 @dynamic delegate; 
 @dynamic mainMenu;
+@dynamic dockMenu;
+@dynamic windowsMenu;
+@dynamic servicesMenu;
 
 /* Quartz mode initialization routine. This is often dynamically loaded
    but is statically linked into this X server. */

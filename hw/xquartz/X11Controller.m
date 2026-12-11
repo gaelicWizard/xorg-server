@@ -98,7 +98,16 @@ xpbproxy_run(void);
 
 @implementation X11Controller
 
-- (void)applicationWillFinishLaunching:(NSNotification *)notification {
+- (instancetype)init
+{
+    self = [super init];
+    if(self)
+        _defaults = [NSUserDefaults xquartzDefaults];
+    return self;
+}
+
+- (void)applicationWillFinishLaunching:(NSNotification *)notification
+{
     NSArray *topLevelObjects = nil;
     [[NSBundle mainBundle] loadNibNamed:@"main"
                                       owner:self
@@ -559,7 +568,7 @@ xpbproxy_run(void);
 
     [table_apps insertObject:item atIndex:i];
 
-    [apps_table reloadData];
+	[apps_table reloadData];
     [apps_table selectRowIndexes:[NSIndexSet indexSetWithIndex:row]
      byExtendingSelection:NO];
 }
@@ -584,7 +593,7 @@ xpbproxy_run(void);
     item = [[table_apps objectAtIndex:i] mutableCopy];
     [table_apps insertObject:item atIndex:i];
 
-    [apps_table reloadData];
+	[apps_table reloadData];
     [apps_table selectRowIndexes:[NSIndexSet indexSetWithIndex:row +
                                   1] byExtendingSelection:NO];
 }

@@ -1,6 +1,6 @@
 /* main.m
  *
- * Copyright (c) 2002-2012 Apple Inc. All rights reserved.
+ * Copyright (c) 2002-2026 Apple Inc. All rights reserved.
  *
  * Permission is hereby granted, free of charge, to any person
  * obtaining a copy of this software and associated documentation files
@@ -29,16 +29,14 @@
  */
 
 #include "pbproxy.h"
-#import "x-selection.h"
+#import "xpb-sync.h"
+#import "xpb-x11.h"
 
-#include <pthread.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
-#include <X11/extensions/applewm.h>
-
-Display *xpbproxy_dpy;
-int xpbproxy_apple_wm_event_base, xpbproxy_apple_wm_error_base;
-int xpbproxy_xfixes_event_base, xpbproxy_xfixes_error_base;
-BOOL xpbproxy_have_xfixes;
 
 extern char *display;
 
@@ -46,32 +44,56 @@ extern char *display;
 BOOL xpbproxy_is_standalone = NO;
 #endif
 
-x_selection *_selection_object;
+/* All X11 work of pbproxy runs on this serial queue. */
+static dispatch_queue_t xpb_queue;
 
-static int
-x_io_error_handler(Display *dpy)
+/* The current session. Queue only. */
+static XPBSync *current_sync;
+
+void
+xpbproxy_log(os_log_type_t type, const char *fmt, ...)
 {
-    /* We lost our connection to the server. */
+    static os_log_t log;
+    static dispatch_once_t once;
+    char *msg = NULL;
+    va_list args;
 
-    TRACE();
+    dispatch_once(&once, ^{
+        log = os_log_create(BUNDLE_ID_PREFIX ".X11", "pbproxy");
+    });
 
-    /* trigger the thread to restart?
-     *   NO - this would be to a "deeper" problem, and restarts would just
-     *        make things worse...
-     */
-#ifdef STANDALONE_XPBPROXY
-    if (xpbproxy_is_standalone)
-        exit(EXIT_FAILURE);
-#endif
+    if (!os_log_type_enabled(log, type))
+        return;
 
-    /* Prevent _XIOError from calling exit() */
-    pthread_exit(NULL);
-    return 0;
+    va_start(args, fmt);
+    if (vasprintf(&msg, fmt, args) < 0)
+        msg = NULL;
+    va_end(args);
+
+    if (msg) {
+        /* Messages from ErrorF callers end in a newline, which os_log does not need. */
+        size_t len = strlen(msg);
+        if (len && msg[len - 1] == '\n')
+            msg[len - 1] = '\0';
+        os_log_with_type(log, type, "%{public}s", msg);
+        free(msg);
+    }
 }
 
 static int
 x_error_handler(Display *dpy, XErrorEvent *errevent)
 {
+    char text[128] = "";
+
+    /*
+     * Errors are routine here: a requestor or owner can exit at any time.
+     * Log them, so that a failed transfer leaves evidence.
+     */
+    XGetErrorText(dpy, errevent->error_code, text, sizeof(text));
+    xpbproxy_log(OS_LOG_TYPE_DEFAULT,
+                 "X error: %s (request %u.%u, resource 0x%lx, serial %lu)",
+                 text, errevent->request_code, errevent->minor_code,
+                 errevent->resourceid, errevent->serial);
     return 0;
 }
 

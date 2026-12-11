@@ -44,7 +44,7 @@
 
 @interface X11Application : NSApplication
 
-@property (nonatomic, readwrite, strong) X11Controller *controller;
+@property (nonatomic, readonly, strong) X11Controller *controller;
 @property (nonatomic, readonly, assign) OSX_BOOL x_active;
 
 /* X11 has the input focus: XQuartz is active, X11 has the input side, and no AppKit window is key. */
@@ -56,6 +56,9 @@
 /* By directly referencing X11Controller from X11Application, we avoid ensure the compiler doesn't think X11Controller is dead code. */
 @property (nullable, weak) X11Controller<NSApplicationDelegate> *delegate;
 @property (nullable, strong) IBOutlet NSMenu *mainMenu;
+
+- (instancetype)init NS_UNAVAILABLE;
++ (instancetype)new NS_UNAVAILABLE;
 
 @end
 

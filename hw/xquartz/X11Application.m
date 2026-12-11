@@ -206,6 +206,21 @@ struct message_struct {
 Bool
 QuartzModeBundleInit(void);
 
+- (instancetype)init {
+    if (NSApp != nil) {
+        [NSException raise:NSInternalInconsistencyException
+                    format:@"%@ is a singleton; use +[%@ sharedApplication] instead of alloc/init.",
+                           NSStringFromClass([self class], NSStringFromClass([self class])];
+    }
+
+    self = [super init];
+    if (self) {
+        _controller = [X11Controller new;
+        self.delegate = _controller;
+    }
+    return self;
+}
+
 - (void) dealloc
 {
     self.controller = nil;
@@ -1036,8 +1051,6 @@ force_quit_title(NSString *title)
                        AppleWMCopyToPasteboard);
 }
 
-@end
-
 void
 X11ApplicationSetWindowMenu(int nitems, const char **items,
                             const char *shortcuts)
@@ -1224,7 +1237,6 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         X11App = (X11Application *)[X11Application sharedApplication];
         [X11App read_defaults];
 
-        X11App.controller = [X11Controller new];
         [NSBundle loadNibNamed:@"main" owner:X11App.controller];
         [NSNotificationCenter.defaultCenter addObserver:NSApp
                                                selector:@selector (became_key:)
@@ -1297,6 +1309,8 @@ X11ApplicationMain(int argc, char **argv, char **envp)
     /* not reached */
 	return EXIT_SUCCESS;
 }
+
+@end
 
 @implementation X11Application (Private)
 

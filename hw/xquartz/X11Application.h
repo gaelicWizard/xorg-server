@@ -61,8 +61,6 @@
 @property (nullable, strong) IBOutlet NSMenu *servicesMenu;
 - (IBAction)orderFrontStandardAboutPanel:(nullable id)sender;
 
-@property (nullable, readonly, strong) NSUserDefaults *const defaults;
-
 - (instancetype)init NS_UNAVAILABLE;
 + (instancetype)new NS_UNAVAILABLE;
 

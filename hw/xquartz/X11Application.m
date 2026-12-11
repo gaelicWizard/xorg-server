@@ -241,7 +241,6 @@ QuartzModeBundleInit(void);
 {
     self = [super init];
     if (self) {
-        _defaults = [NSUserDefaults xquartzDefaults];
         _controller = [X11Controller new];
         self.delegate = _controller;
     }

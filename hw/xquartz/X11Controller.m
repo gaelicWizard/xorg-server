@@ -81,6 +81,13 @@ xpbproxy_run(void);
 
 @implementation X11Controller
 
+- (instancetype)init
+{
+    self = [super init];
+    if(self)
+        _defaults = [NSUserDefaults xquartzDefaults];
+}
+
 - (void)applicationWillFinishLaunching:(NSNotification *)notification {
     [[NSBundle mainBundle] loadNibNamed:@"main"
                                       owner:self

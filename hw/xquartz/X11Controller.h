@@ -83,6 +83,8 @@
 @property (nonatomic, readwrite, strong) IBOutlet NSMenu *mainMenu;
 @property (nonatomic, readwrite, strong) IBOutlet NSMenu *dock_menu;
 
+@property (nullable, readonly, strong) NSUserDefaults *const defaults;
+
 @property (nonatomic, readwrite, assign) OSX_BOOL can_quit;
 
 - (void)set_window_menu:(NSArray *)list;

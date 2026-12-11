@@ -40,6 +40,7 @@
 #import "X11Controller.h"
 
 @class X11AccessibilityWindow;
+@class X11AccessibilityWindowState;
 
 @interface X11Application : NSApplication
 
@@ -72,8 +73,6 @@
 + (instancetype)new NS_UNAVAILABLE;
 
 extern X11Application * X11App;
-
-@class X11AccessibilityWindowState;
 
 /* Server thread. Hands the states to the main thread. The states never change, so the main thread uses them as they
  * are.

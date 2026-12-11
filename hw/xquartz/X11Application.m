@@ -879,7 +879,12 @@ force_quit_title(NSString *title)
     /* The property holds the only reference. The autorelease keeps the alert and its button alive until the click
      * that called this method ends.
      */
-    NSAlert *alert = [[self.force_quit_alert retain] autorelease];
+	NSAlert *alert =
+#if !__has_feature(objc_arc)
+	[[self.force_quit_alert retain] autorelease];
+#else
+	self.force_quit_alert;
+#endif
     unsigned long xid = self.force_quit_window;
 
     if (alert == nil)
@@ -939,7 +944,12 @@ force_quit_title(NSString *title)
             @"unsaved changes.",
             @"Force quit alert message");
 
-    alert = [[[NSAlert alloc] init] autorelease];
+	alert =
+#if !__has_feature(objc_arc)
+	[[[NSAlert alloc] init] autorelease];
+#else
+	[NSAlert new];
+#endif
     alert.alertStyle = NSAlertStyleWarning;
     alert.messageText = header;
     alert.informativeText = message;
@@ -1056,7 +1066,15 @@ force_quit_title(NSString *title)
             if (window) {
                 [window updateState:state];
             } else {
-                window = [[[X11AccessibilityWindow alloc] initWithState:state] autorelease];
+				window =
+#if !__has_feature(objc_arc)
+				[
+#endif
+					[[X11AccessibilityWindow alloc] initWithState:state]
+#if !__has_feature(objc_arc)
+						  autorelease]
+#endif
+				;
                 [created addObject:window];
             }
             [windows addObject:window];
@@ -1204,7 +1222,9 @@ X11ApplicationOfferForceQuit(unsigned long xid, unsigned int flags, const char *
 
     dispatch_async(dispatch_get_main_queue(), ^{
         [X11App offer_force_quit:xid flags:flags title:string owner:owner];
+#if !__has_feature(objc_arc)
         [string release];
+#endif
     });
 }
 

@@ -86,13 +86,16 @@ xpbproxy_run(void);
     self = [super init];
     if(self)
         _defaults = [NSUserDefaults xquartzDefaults];
+    return self;
 }
 
 - (void)applicationWillFinishLaunching:(NSNotification *)notification
 {
+    NSArray *someTopLevelObjects = nil;
     [[NSBundle mainBundle] loadNibNamed:@"main"
                                       owner:self
-                            topLevelObjects:&_topLevelObjects]
+                        topLevelObjects:&someTopLevelObjects];
+    _topLevelObjects = someTopLevelObjects;
 }
 
 - (void) awakeFromNib
@@ -123,7 +126,9 @@ xpbproxy_run(void);
                 [sub addObject:appsMenu[i * 2 + 1]];
                 [sub addObject:@""];
                 [copy addObject:sub];
+#if !__has_feature(objc_arc)
                 [sub release];
+#endif
             }
 
             appsMenu = copy;
@@ -511,8 +516,10 @@ xpbproxy_run(void);
 
     [[apps_table window] makeKeyAndOrderFront:sender];
     [apps_table reloadData];
+#if !__has_feature(objc_arc)
     if (oldapps != nil)
         [oldapps release];
+#endif
 }
 
 - (IBAction) apps_table_done:sender
@@ -555,8 +562,10 @@ xpbproxy_run(void);
     [item addObject:@""];
 
     [table_apps insertObject:item atIndex:i];
+#if !__has_feature(objc_arc)
     [item release];
-
+#endif
+    
     [apps_table reloadData];
     [apps_table selectRowIndexes:[NSIndexSet indexSetWithIndex:row]
      byExtendingSelection:NO];
@@ -581,8 +590,10 @@ xpbproxy_run(void);
 
     item = [[table_apps objectAtIndex:i] mutableCopy];
     [table_apps insertObject:item atIndex:i];
+#if !__has_feature(objc_arc)
     [item release];
-
+#endif
+    
     [apps_table reloadData];
     [apps_table selectRowIndexes:[NSIndexSet indexSetWithIndex:row +
                                   1] byExtendingSelection:NO];
@@ -943,9 +954,11 @@ xpbproxy_run(void);
 
     /* launch any apps that were queued before the x11 thread started */
     for (node = self.pending_apps; node != NULL; node = node->next) {
-        NSString *filename = node->data;
+        NSString *filename = (__bridge NSString *)(node->data);
         [self launch_client:filename];
+#if !__has_feature(objc_arc)
         [filename release];
+#endif
     }
 
     x_list_free(self.pending_apps);
@@ -959,7 +972,15 @@ xpbproxy_run(void);
     if (self.finished_launching)
         [self launch_client:filename];
     else if (name[0] != ':')            /* ignore display names */
-        self.pending_apps = x_list_prepend(self.pending_apps, [filename retain]);
+        self.pending_apps = x_list_prepend(self.pending_apps,
+#if !__has_feature(objc_arc)
+                                           [
+#endif
+                                               (__bridge void *)(filename)
+#if !__has_feature(objc_arc)
+                                               retain]
+#endif
+                                           );
 
     /* FIXME: report failures. */
     return YES;

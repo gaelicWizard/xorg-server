@@ -104,8 +104,10 @@ frames_match(CGRect a, CGRect b)
 
 - (void) dealloc
 {
+#if !__has_feature(objc_arc)
     [_title release];
     [super dealloc];
+#endif
 }
 
 @end
@@ -156,8 +158,10 @@ flip_rect(CGRect r)
 
 - (void) dealloc
 {
+#if !__has_feature(objc_arc)
     [_subrole release];
     [super dealloc];
+#endif
 }
 
 /* NSAccessibilityElement stores every attribute that a client sets, so it reports each one as settable. */
@@ -254,7 +258,15 @@ flip_rect(CGRect r)
         return nil;
 
     _native_id = state.native_id;
-    _state = [state retain];
+    _state =
+#if !__has_feature(objc_arc)
+    [
+#endif
+        state
+#if !__has_feature(objc_arc)
+        retain]
+#endif
+    ;
     _close_button = [[X11AccessibilityWindowButton alloc] initWithWindow:self
                                                                  subrole:NSAccessibilityCloseButtonSubrole];
     _minimize_button = [[X11AccessibilityWindowButton alloc] initWithWindow:self
@@ -265,10 +277,12 @@ flip_rect(CGRect r)
 - (void) dealloc
 {
     [self invalidate];
+#if !__has_feature(objc_arc)
     [_close_button release];
     [_minimize_button release];
     [_state release];
     [super dealloc];
+#endif
 }
 
 - (void) invalidate
@@ -397,10 +411,26 @@ flip_rect(CGRect r)
 
 - (void) updateState:(X11AccessibilityWindowState *)state
 {
-    X11AccessibilityWindowState * const old = [_state autorelease];
+    X11AccessibilityWindowState * const old =
+#if !__has_feature(objc_arc)
+    [
+#endif
+        _state
+#if !__has_feature(objc_arc)
+        autorelease]
+#endif
+    ;
     OSX_BOOL const old_minimized = (old.flags & XQuartzAXWindowMinimized) != 0;
 
-    _state = [state retain];
+    _state =
+#if !__has_feature(objc_arc)
+    [
+#endif
+        state
+#if !__has_feature(objc_arc)
+        retain]
+#endif
+    ;
 
     if (![old.title isEqualToString:state.title])
         NSAccessibilityPostNotification(self, NSAccessibilityTitleChangedNotification);

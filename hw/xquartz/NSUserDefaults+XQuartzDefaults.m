@@ -54,8 +54,16 @@ NSString * const XQuartzPrefKeyDragAndDrop = @"drag_and_drop";
 
     dispatch_once(&once, ^{
         NSString * const defaultsDomain = @".GlobalPreferences";
-        defaults = [[[NSUserDefaults alloc] initWithSuiteName:defaultsDomain] retain];
-
+        defaults =
+#if !__has_feature(objc_arc)
+        [
+#endif
+            [[NSUserDefaults alloc] initWithSuiteName:defaultsDomain]
+#if !__has_feature(objc_arc)
+            retain]
+#endif
+        ;
+        
         NSDictionary<NSString *, id> * const defaultDefaultsDict = @{
             @"AppleSpacesSwitchOnActivate" : @(YES),
         };
@@ -73,7 +81,15 @@ NSString * const XQuartzPrefKeyDragAndDrop = @"drag_and_drop";
 
     dispatch_once(&once, ^{
         NSString * const defaultsDomain = @"com.apple.dock";
-        defaults = [[[NSUserDefaults alloc] initWithSuiteName:defaultsDomain] retain];
+        defaults =
+#if !__has_feature(objc_arc)
+        [
+#endif
+            [[NSUserDefaults alloc] initWithSuiteName:defaultsDomain]
+#if !__has_feature(objc_arc)
+            retain]
+#endif
+        ;
 
         NSDictionary<NSString *, id> * const defaultDefaultsDict = @{
             @"workspaces" : @(NO),
@@ -94,9 +110,25 @@ NSString * const XQuartzPrefKeyDragAndDrop = @"drag_and_drop";
         NSString * const defaultsDomain = @(BUNDLE_ID_PREFIX ".X11");
         NSString * const defaultDefaultsDomain = NSBundle.mainBundle.bundleIdentifier;
         if ([defaultsDomain isEqualToString:defaultDefaultsDomain]) {
-            defaults = [NSUserDefaults.standardUserDefaults retain];
+            defaults =
+#if !__has_feature(objc_arc)
+            [
+#endif
+                NSUserDefaults.standardUserDefaults
+#if !__has_feature(objc_arc)
+                retain]
+#endif
+            ;
         } else {
-            defaults = [[[NSUserDefaults alloc] initWithSuiteName:defaultsDomain] retain];
+            defaults =
+#if !__has_feature(objc_arc)
+            [
+#endif
+                [[NSUserDefaults alloc] initWithSuiteName:defaultsDomain]
+#if !__has_feature(objc_arc)
+                retain]
+#endif
+            ;
         }
 
         NSString *defaultWindowItemModifiers = @"command";

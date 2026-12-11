@@ -80,6 +80,7 @@
 @property (nonatomic, readwrite, strong) IBOutlet NSMenu *dock_apps_menu;
 @property (nonatomic, readwrite, strong) IBOutlet NSTableView *apps_table;
 
+@property (nonatomic, readwrite, strong) IBOutlet NSMenu *mainMenu;
 @property (nonatomic, readwrite, strong) IBOutlet NSMenu *dock_menu;
 
 @property (nonatomic, readwrite, assign) OSX_BOOL can_quit;

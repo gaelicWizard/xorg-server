@@ -66,10 +66,10 @@
 - (instancetype)init NS_UNAVAILABLE;
 + (instancetype)new NS_UNAVAILABLE;
 
+@property (nullable, readonly, strong) NSUserDefaults *const defaults;
+
 - (instancetype)init NS_UNAVAILABLE;
 + (instancetype)new NS_UNAVAILABLE;
-
-@end
 
 extern X11Application * X11App;
 
@@ -121,5 +121,9 @@ int
 X11ApplicationMain(int argc, char **argv, char **envp);
 
 extern Bool XQuartzScrollInDeviceDirection;
+
+#if __OBJC__
+@end
+#endif /* __OBJC__ */
 
 #endif /* X11APPLICATION_H */

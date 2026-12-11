@@ -37,46 +37,46 @@ NS_ASSUME_NONNULL_BEGIN
 ///   inline), or on whichever thread the notification came from if `nil`.
 ///
 /// The observation token is automatically retained, so you do not need to store it externally,
-///   unless you want to pass it to `-ud_removeObserver:` to cancel early.
-- (id)ud_observeKey:(NSString *)key
+///   unless you want to pass it to `-removeObserver:` to cancel early.
+- (id)observeKey:(NSString *)key
             options:(NSKeyValueObservingOptions)options
              thread:(nullable NSThread *)targetThread
             handler:(void (^)(id _Nullable newValue, id _Nullable oldValue))handler;
 
 /// Convenience overload that delivers KVO change callbacks on `[NSThread mainThread]`.
-- (id)ud_observeKeyOnMain:(NSString *)key
+- (id)observeKeyOnMain:(NSString *)key
                         options:(NSKeyValueObservingOptions)options
                         handler:(void (^)(id _Nullable newValue, id _Nullable oldValue))handler;
 
 /// Convenience overload that delivers KVO change callbacks synchronously on whatever thread
 /// triggered the change (`targetThread == nil`).
-- (id)ud_observeKey:(NSString *)key
+- (id)observeKey:(NSString *)key
             options:(NSKeyValueObservingOptions)options
             handler:(void (^)(id _Nullable newValue, id _Nullable oldValue))handler;
 
-/// Manually stops an observation started with `-ud_observeKey:...` and releases its stored token.
-- (void)ud_removeObserver:(id)token;
+/// Manually stops an observation started with `-observeKey:...` and releases its stored token.
+- (void)removeObserver:(id)token;
 
-/// Removes all block observers registered via `-ud_observeKey:...` on this instance.
-- (void)ud_removeAllObservers;
+/// Removes all block observers registered via `-observeKey:...` on this instance.
+- (void)removeAllObservers;
 
 /// Registers default values for readwrite dynamic properties using a temporary defaults proxy block.
 /// Inside the block, assign values directly to the typed properties on `defaults`
 /// (e.g., `defaults.windowOpacity = 0.95;`) instead of building an untyped dictionary.
 /// Readonly (NSGlobalDomain-only) properties are automatically excluded.
-- (void)ud_registerDefaultsUsingBlock:(void (NS_NOESCAPE ^)(NSUserDefaults *defaults))block;
+- (void)registerDefaultsUsingBlock:(void (NS_NOESCAPE ^)(NSUserDefaults *defaults))block;
 
 /// Resets a specific readwrite dynamic property key back to its registered default value
 /// (by removing its override from the application domain).
-- (void)ud_resetValueForKey:(NSString *)key;
+- (void)resetValueForKey:(NSString *)key;
 
 /// Resets all readwrite dynamic properties declared across categories back to their registered default values.
-- (void)ud_resetAllTypedProperties;
+- (void)resetAllTypedProperties;
 
 /// Immediately purges any application-domain overrides for all `readonly` dynamic properties
 /// and starts watching `NSUserDefaultsDidChangeNotification` so they always fall through to NSGlobalDomain.
 /// (This is also triggered automatically on the first read or observation of any `readonly` dynamic property.)
-- (void)ud_enforceGlobalDomainOnlyForReadonlyProperties;
+- (void)enforceGlobalDomainOnlyForReadonlyProperties;
 
 @end
 

@@ -93,6 +93,7 @@ xpbproxy_run(void);
 
 - (void)endForceQuit:(int)kind;
 - (void)forceQuitButtonClicked:(NSButton *)sender;
+
 @end
 
 @implementation X11Controller

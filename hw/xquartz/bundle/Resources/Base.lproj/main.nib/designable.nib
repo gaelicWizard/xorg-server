@@ -13,7 +13,6 @@
                 <outlet property="click_through" destination="300359" id="300392"/>
                 <outlet property="depth" destination="382" id="389"/>
                 <outlet property="dock_apps_menu" destination="527" id="530"/>
-                <outlet property="dock_menu" destination="423" id="428"/>
                 <outlet property="dock_window_separator" destination="524" id="531"/>
                 <outlet property="enable_auth" destination="374" id="387"/>
                 <outlet property="enable_fullscreen" destination="541" id="546"/>
@@ -45,6 +44,7 @@
                 <outlet property="dockMenu" destination="423" id="bfO-GQ-fSd"/>
                 <outlet property="helpMenu" destination="420" id="bya-8S-NbY"/>
                 <outlet property="mainMenu" destination="29" id="fe3-6I-N1H"/>
+                <outlet property="servicesMenu" destination="130" id="2Oq-bp-071"/>
                 <outlet property="windowsMenu" destination="24" id="s8e-0C-3LY"/>
             </connections>
         </customObject>

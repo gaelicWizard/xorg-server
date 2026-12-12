@@ -239,7 +239,7 @@ xpbproxy_run(void);
 - (void) set_window_menu:(NSArray <NSArray <NSString *> *> *)list
 {
     NSMenu * const menu = X11App.windowsMenu;
-    NSMenu * const dock_menu = self.dock_menu;
+    NSMenu * const dock_menu = X11App.dockMenu;
 
     /* First, remove the existing items from the Window Menu */
     NSInteger itemsToRemove = self.windows_menu_nitems;
@@ -308,7 +308,7 @@ xpbproxy_run(void);
 - (void) set_window_menu_check:(NSNumber *)nn
 {
     NSMenu * const menu = X11App.windowsMenu;
-    NSMenu * const dock_menu = self.dock_menu;
+    NSMenu * const dock_menu = X11App.dockMenu;
     NSMenuItem *item;
     int n = nn.intValue;
 
@@ -858,7 +858,7 @@ xpbproxy_run(void);
 - (OSX_BOOL) validateMenuItem:(NSMenuItem *)item
 {
     NSMenu *menu = [item menu];
-    NSMenu * const dock_menu = self.dock_menu;
+    NSMenu * const dock_menu = X11App.dockMenu;
 
     if (item == self.toggle_fullscreen_item)
         return !XQuartzIsRootless;

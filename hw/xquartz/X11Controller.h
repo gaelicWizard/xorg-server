@@ -76,7 +76,7 @@
 @property (nonatomic, readwrite, strong) IBOutlet NSMenuItem *apps_separator;
 @property (nonatomic, readwrite, strong) IBOutlet NSMenuItem *toggle_fullscreen_item;
 
-@property (nonatomic, readwrite, strong) IBOutlet NSMenuItem *copy_menu_item;
+//@property (nonatomic, readwrite, weak) IBOutlet NSMenuItem *copyMenuItem;
 @property (nonatomic, readwrite, strong) IBOutlet NSMenu *dock_apps_menu;
 @property (nonatomic, readwrite, strong) IBOutlet NSTableView *apps_table;
 

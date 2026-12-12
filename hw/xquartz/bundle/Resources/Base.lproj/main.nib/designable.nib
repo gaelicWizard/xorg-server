@@ -11,7 +11,6 @@
                 <outlet property="apps_separator" destination="272" id="273"/>
                 <outlet property="apps_table" destination="296" id="301"/>
                 <outlet property="click_through" destination="300359" id="300392"/>
-                <outlet property="copy_menu_item" destination="157" id="300443"/>
                 <outlet property="depth" destination="382" id="389"/>
                 <outlet property="dock_apps_menu" destination="527" id="530"/>
                 <outlet property="dock_menu" destination="423" id="428"/>

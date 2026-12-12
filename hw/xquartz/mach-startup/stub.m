@@ -10,7 +10,15 @@
 #import <errno.h>
 
 // Private SPI declaration for extracting audit_token_t from xpc_connection_t
-extern void xpc_connection_get_audit_token(xpc_connection_t connection, audit_token_t *token);
+extern void
+xpc_connection_get_audit_token(xpc_connection_t connection, audit_token_t *token);
+
+xpc_connection_t
+xpc_connection_create_listener_from_mach_port(
+    mach_port_t port,
+    dispatch_queue_t _Nullable targetq,
+    uint64_t flags
+);
 
 #include "launchd_fd.h"
 
@@ -45,6 +53,11 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
 @property (nonatomic, assign) int exitCode;
 @property (nonatomic, strong) dispatch_source_t sigintSource;
 @property (nonatomic, strong) dispatch_source_t sigtermSource;
+@end
+
+@interface X11Lifecycler ()
+- (void)handleNewXPCClient:(xpc_connection_t)peer;
+- (BOOL)verifyPeer:(xpc_connection_t)peer;
 @end
 
 @implementation X11Lifecycler
@@ -141,23 +154,23 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
     if (kr == KERN_SUCCESS) {
         // Release receive right so xpc_connection_create_mach_service can check in cleanly
         //mach_port_mod_refs(mach_task_self(), servicePort, MACH_PORT_RIGHT_RECEIVE, -1);
-
-        xpc_connection_t listener = _Xpc_connection_create_listener_from_mach_port(
-            //baseServiceCStr,
-            servicePort,
-            dispatch_get_main_queue(),
-            XPC_CONNECTION_MACH_SERVICE_LISTENER
-        );
+        
+        xpc_connection_t listener =
+            xpc_connection_create_listener_from_mach_port(
+                                                           //baseServiceCStr,
+                                                           servicePort,
+                                                           dispatch_get_main_queue(),
+                                                           XPC_CONNECTION_MACH_SERVICE_LISTENER
+                                                           );
         if (!listener) {
             NSLog(@"Failed to create launchd Mach service listener for %@", self.stubIdentifier);
             return NO;
+        } else {
+            self.isStandaloneXPC = NO;
+            self.activeXPCServiceName = self.stubIdentifier;
+            self.xpcListener = listener;
+            NSLog(@"Registered XPC listener via launchd MachService: %@", self.activeXPCServiceName);
         }
-
-    if (listener) {
-        self.isStandaloneXPC = NO;
-        self.activeXPCServiceName = self.stubIdentifier;
-        self.xpcListener = listener;
-        NSLog(@"Registered XPC listener via launchd MachService: %@", self.activeXPCServiceName);
     } else {
         // Standalone fallback (not launched by launchd):
         pid_t cliPID = getpid();

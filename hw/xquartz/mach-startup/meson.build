@@ -66,7 +66,10 @@ x11_bin = executable('X11',
      dependencies: [xproto_dep, x11_bin_deps, mach_startup_dep],
      include_directories: [inc, '..', top_dir_inc],
      c_args: xquartz_defs,
-	 objc_args: ['-fobjc-arc'],
+	 objc_args: [
+        xquartz_defs,
+        '-fobjc-arc',
+     ],
      link_args: ['-Wl,-ObjC'],
      install: true,
      install_dir: x11appdir,
@@ -79,7 +82,7 @@ xquartz_deps = [
     dependency('AppKit', method: 'extraframework'),
 ]
 xquartz_link_args = [
-    '-Objc',
+         '-Wl,-ObjC',
 	'-Wl,-sectcreate,__TEXT,__info_plist,../hw/xquartz/mach-startup/stub.plist',
 	'-Wl,-sectcreate,__TEXT,__launchd_plist,../hw/xquartz/mach-startup/stub.plist',
 ]

@@ -9,7 +9,7 @@ if build_docs
         output: basename + '.html',
         input: [input_xml],
         command: [xmlto] + docs_xmlto_search_flags + [
-            '-x',  doc_stylesheet_srcdir / 'xorg-xhtml.xsl',
+            '-x',  dest_doc_stylesheet_srcdir / 'xorg-xhtml.xsl',
             '--stringparam', 'target.database.document=' + (doc_sgml_path / 'X11/dbs/masterdb.html.xml'),
             '--stringparam', 'current.docid=' + basename,
             '-o', meson.current_build_dir(),
@@ -28,7 +28,7 @@ if build_docs
                 output: output_fn,
                 input: [input_xml],
                 command: [xmlto] + docs_xmlto_search_flags + [
-                    '-x',  doc_stylesheet_srcdir / 'xorg-fo.xsl',
+                    '-x',  dest_doc_stylesheet_srcdir / 'xorg-fo.xsl',
                     '--stringparam', 'img.src.path=' + meson.current_build_dir(),
                     '--stringparam', 'target.database.document=' + (doc_sgml_path / 'X11/dbs/masterdb.pdf.xml'),
                     '--stringparam', 'current.docid=' + basename,

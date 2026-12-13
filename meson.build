@@ -769,6 +769,7 @@ build_docs_pdf = (get_option('docs-pdf') != 'false' and
 if build_docs or build_docs_devel
     doc_sgml_path = sgml_doctools_dep.get_variable(pkgconfig : 'sgmlrootdir')
     doc_stylesheet_srcdir = doc_sgml_path / 'X11'
+	dest_doc_stylesheet_srcdir = meson.project_build_root() / '../../../../products/Xquartz.dest' / doc_stylesheet_srcdir.substring(1)
 
     # Meson does not and will not support functions so we are copy-pasting
     # documentation build code around which is unfortunate
@@ -776,11 +777,13 @@ if build_docs or build_docs_devel
 
     docs_xmlto_search_flags = [
         '--searchpath', doc_stylesheet_srcdir,
+        '--searchpath', dest_doc_stylesheet_srcdir,
         '--searchpath', meson.project_build_root(),
     ]
 
     docs_xslt_search_flags = [
         '--path', doc_stylesheet_srcdir,
+        '--path', dest_doc_stylesheet_srcdir,
         '--path', meson.project_build_root(),
     ]
 endif

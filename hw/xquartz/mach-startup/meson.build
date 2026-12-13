@@ -57,7 +57,7 @@ endif
 
 x11_bin = executable('X11',
      [
-      'bundle-main.c',
+      'bundle-main.m',
       mach_startup[1], # mach_startupServer.c
       mach_startup[3], # mach_startupUser.c
 	  'opposable.c',
@@ -67,7 +67,7 @@ x11_bin = executable('X11',
      include_directories: [inc, '..', top_dir_inc],
      c_args: xquartz_defs,
 	 objc_args: ['-fobjc-arc'],
-     link_args: ['-Objc'],
+     link_args: ['-Wl,-ObjC'],
      install: true,
      install_dir: x11appdir,
 )

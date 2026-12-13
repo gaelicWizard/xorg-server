@@ -28,6 +28,7 @@
  * prior written authorization.
  */
 
+#include "sanitizedCocoa.h"
 #include <CoreFoundation/CoreFoundation.h>
 
 #ifdef HAVE_DIX_CONFIG_H

@@ -68,6 +68,8 @@ StartListeningWithDynamicDisplay(void)
             return FALSE;
         }
     } else {
+        if(!display)
+            return FALSE;
         /* Fixed display number (already locked in OsInit) */
         snprintf(port, sizeof(port), "%s", display);
         if (_XSERVTransMakeAllCOTSServerListeners(port, &count, &count, &conns) < 0 || count <= 0) {

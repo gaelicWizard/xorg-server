@@ -4,6 +4,7 @@
 #import <launch.h>
 #import <servers/bootstrap.h>
 #import <mach/mach.h>
+#import <dlfcn.h>
 #import <signal.h>
 #import <stdlib.h>
 #import <unistd.h>
@@ -146,21 +147,35 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
 
 #pragma mark - (2) Named XPC Service (launchd + PID-Scoped Fallback)
 
-- (BOOL)setupXPCService {
-    const char *baseServiceCStr = [self.stubIdentifier UTF8String];
-    mach_port_t servicePort = MACH_PORT_NULL;
-    kern_return_t kr = bootstrap_check_in(bootstrap_port, baseServiceCStr, &servicePort);
+typedef xpc_connection_t (*_xpc_connection_create_listener_from_mach_port_fn)(mach_port_t, dispatch_queue_t);
+static _xpc_connection_create_listener_from_mach_port_fn _xpc_connection_create_listener_from_mach_port = NULL;
 
+- (BOOL)setupXPCService {
+    const char *xpcServiceStub = [self.stubIdentifier UTF8String];
+    kern_return_t kr = KERN_FAILURE;
+    
+    static dispatch_once_t _xpc_connection_create_listener_from_mach_port_once;
+    dispatch_once(&_xpc_connection_create_listener_from_mach_port_once, ^{
+        _xpc_connection_create_listener_from_mach_port = (_xpc_connection_create_listener_from_mach_port_fn)dlsym(
+                RTLD_DEFAULT,
+                "xpc_connection_create_listener_from_mach_port"
+            );
+        });
+
+    mach_port_t servicePort = MACH_PORT_NULL;
+    if (_xpc_connection_create_listener_from_mach_port) {
+        kr = bootstrap_check_in(bootstrap_port, xpcServiceStub, &servicePort);
+    } else {
+        NSLog(@"Failed to resolve xpc_connection_create_listener_from_mach_port");
+        mach_port_mod_refs(mach_task_self(), servicePort, MACH_PORT_RIGHT_RECEIVE, -1);
+    }
+    
     if (kr == KERN_SUCCESS) {
-        // Release receive right so xpc_connection_create_mach_service can check in cleanly
-        //mach_port_mod_refs(mach_task_self(), servicePort, MACH_PORT_RIGHT_RECEIVE, -1);
-        
         xpc_connection_t listener =
-            xpc_connection_create_listener_from_mach_port(
-                                                           //baseServiceCStr,
-                                                           servicePort,
-                                                           dispatch_get_main_queue(),
-                                                           XPC_CONNECTION_MACH_SERVICE_LISTENER
+            _xpc_connection_create_listener_from_mach_port(
+                                                           servicePort
+                                                           ,dispatch_get_main_queue()
+                                                           //,XPC_CONNECTION_MACH_SERVICE_LISTENER
                                                            );
         if (!listener) {
             NSLog(@"Failed to create launchd Mach service listener for %@", self.stubIdentifier);

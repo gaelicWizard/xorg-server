@@ -70,6 +70,8 @@ extern char *bundle_id_prefix;
 @property (nonatomic, readwrite, assign) OSX_BOOL finished_launching;
 
 @property (nonatomic, readonly, strong) NSArray *topLevelObjects;
+
+- (void)rebuildAppsMenu:(NSMenu *)menu;
 @end
 
 @implementation X11Controller
@@ -126,14 +128,7 @@ static NSString * const kAppMenuHotkeyKey  = @"hotkey";
             [defaults setObject:items
                          forKey:XQuartzPrefKeyAppsMenu];
         }
-
-        [self set_apps_menu:items];
     }
-
-    [NSNotificationCenter.defaultCenter addObserver:self
-                                           selector:@selector(apps_table_done:)
-                                               name:NSWindowWillCloseNotification
-                                             object:self.apps_table.window];
 }
 
 - (void) item_selected:sender
@@ -144,84 +139,76 @@ static NSString * const kAppMenuHotkeyKey  = @"hotkey";
                        AppleWMWindowMenuItem, [sender tag]);
 }
 
-- (void) remove_apps_menu
-{
-    NSMenu *menu;
-    NSMenuItem *item;
-    int i;
+#pragma mark - NSMenuDelegate
 
-    NSMenuItem * const apps_separator = self.apps_separator;
-    NSMenu * const dock_apps_menu = self.dock_apps_menu;
+/// Called by the Applications menu to ask for the menu contents when clicked
+- (void)menuNeedsUpdate:(NSMenu *)menu {
+	[self rebuildAppsMenu:menu];
+}
 
-    if (self.apps == nil || apps_separator == nil) return;
+/// Called by the main menu to ask for existing key equivalents in the Applications menu, before even being clicked
+- (OSX_BOOL)menuHasKeyEquivalent:(NSMenu *)menu
+					forEvent:(NSEvent *)event
+					  target:(id *)target
+					  action:(SEL *)action {
+	// Ensure items are up-to-date before AppKit scans the menu for matching key equivalents
+	[self rebuildAppsMenu:menu];
+	return NO; // Return NO so AppKit performs its standard key-equivalent matching on the populated items
+}
 
-    menu = [apps_separator menu];
-
-    if (menu != nil) {
-        for (i = [menu numberOfItems] - 1; i >= 0; i--) {
-            item = (NSMenuItem *)[menu itemAtIndex:i];
-            if ([item tag] != 0)
-                [menu removeItemAtIndex:i];
+- (void)rebuildAppsMenu:(NSMenu *)menu {
+	// 1. Remove previously generated dynamic items
+	for (NSMenuItem *item in [menu.itemArray copy]) {
+		if (item.tag == 73) {
+			[menu removeItem:item];
         }
     }
 
-    if (dock_apps_menu != nil) {
-        for (i = [dock_apps_menu numberOfItems] - 1; i >= 0; i--) {
-            item = (NSMenuItem *)[dock_apps_menu itemAtIndex:i];
-            if ([item tag] != 0)
-                [dock_apps_menu removeItemAtIndex:i];
-        }
+	// 2. Locate the separator by its identifier
+	NSInteger separatorIndex = [menu.itemArray indexOfObjectPassingTest:^OSX_BOOL(NSMenuItem *item, NSUInteger idx, OSX_BOOL *stop) {
+		return [item.identifier isEqualToString:@"appsSeparator"];
+	}];
+
+	// Fallback to top of menu if separator wasn't found
+	if (separatorIndex == NSNotFound) {
+		separatorIndex = 0;
     }
 
-    self.apps = nil;
+	NSInteger insertIndex = separatorIndex;
+
+	// 2. Read directly from NSUserDefaults
+	NSArray<NSDictionary *> *apps = [[NSUserDefaults xquartzDefaults] arrayForKey:XQuartzPrefKeyAppsMenu];
+	for (NSDictionary *appDict in apps) {
+		if (![appDict isKindOfClass:[NSDictionary class]]) continue;
+
+		NSString *title = appDict[@"title"] ?: @"Untitled";
+		NSString *key = appDict[@"hotkey"] ?: @"";
+		NSEventModifierFlags mask = 0;
+		//ParseHotkey(appDict, &key, &mask);
+
+		NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:title
+													  action:@selector(launchConfiguredApp:)
+											   keyEquivalent:key];
+		if (key.length > 0) {
+			item.keyEquivalentModifierMask = mask;
+		}
+		item.tag = 73;
+		item.representedObject = appDict;
+		[menu insertItem:item atIndex:insertIndex++];
+	}
+
+	// 3. Hide appsSeparator when there are no dynamic items above it
+	for (NSMenuItem *item in menu.itemArray) {
+		if ([item.identifier isEqualToString:@"appsSeparator"]) {
+			item.hidden = (apps.count == 0);
+			break;
+		}
+    }
 }
 
-- (void)prepend_apps_item:(NSArray<NSDictionary<NSString *, NSString *> *> *)list
-                    index:(NSInteger)i
-                     menu:(NSMenu *)menu
-{
-    NSDictionary<NSString *, NSString *> *group = list[i];
-    NSString *title = group[kAppMenuTitleKey] ?: @"";
-    NSString *shortcut = group[kAppMenuHotkeyKey] ?: @"";
-    NSMenuItem *item;
-
-    if (title.length != 0) {
-        item = [menu insertItemWithTitle:title
-                                  action:@selector(app_selected:)
-                           keyEquivalent:shortcut
-                                 atIndex:0];
-        [item setTarget:self];
-        [item setEnabled:YES];
-    } else {
-        item = [NSMenuItem separatorItem];
-        [menu insertItem:item atIndex:0];
-    }
-
-    [item setTag:i + 1]; /* can't be zero, so add one */
-}
-
-- (void)install_apps_menu:(NSArray<NSDictionary<NSString *, NSString *> *> *)list
-{
-    NSMenuItem * const apps_separator = self.apps_separator;
-    NSMenu * const dock_apps_menu = self.dock_apps_menu;
-
-    if (list.count == 0 || apps_separator == nil) {
-        self.apps = @[];
-        return;
-    }
-
-    NSMenu * const menu = [apps_separator menu];
-
-    for (NSInteger i = (NSInteger)list.count - 1; i >= 0; i--) {
-        if (menu != nil)
-            [self prepend_apps_item:list index:i menu:menu];
-        if (dock_apps_menu != nil)
-            [self prepend_apps_item:list index:i menu:dock_apps_menu];
-    }
-
-    NSArray<NSDictionary<NSString *, NSString *> *> *frozenList = [[NSArray alloc] initWithArray:list copyItems:YES];
-    self.apps = frozenList;
-    [frozenList release];
+- (IBAction)launchConfiguredApp:(NSMenuItem *)sender {
+	NSDictionary *appDict = sender.representedObject;
+	// Use appDict[@"command"] / appDict[@"path"] here
 }
 
 - (void) set_window_menu:(NSArray <NSArray <NSString *> *> *)list
@@ -318,12 +305,6 @@ static NSString * const kAppMenuHotkeyKey  = @"hotkey";
         [item setState:NSOnState];
     }
     self.checked_window_item = n;
-}
-
-- (void)set_apps_menu:(NSArray<NSDictionary<NSString *, NSString *> *> *)list
-{
-    [self remove_apps_menu];
-    [self install_apps_menu:list];
 }
 
 #ifdef XQUARTZ_SPARKLE
@@ -459,129 +440,6 @@ static NSString * const kAppMenuHotkeyKey  = @"hotkey";
         /* Close the write ends of the pipe */
         close(stdout_pipe[1]);
         close(stderr_pipe[1]);
-    }
-}
-
-- (void)app_selected:(id)sender
-{
-    NSArray<NSDictionary<NSString *, NSString *> *> * const apps = self.apps;
-    NSInteger tag = [sender tag] - 1;
-
-    if (apps == nil || tag < 0 || tag >= (NSInteger)apps.count)
-        return;
-
-    NSString *command = apps[tag][kAppMenuCommandKey];
-    if (command.length > 0) {
-        [self launch_client:command];
-    }
-}
-
-- (IBAction)apps_table_show:(id)sender
-{
-    NSTableView * const apps_table = self.apps_table;
-
-    NSMutableArray<NSMutableDictionary<NSString *, NSString *> *> *table_apps = [[NSMutableArray alloc] initWithCapacity:self.apps.count];
-    for (NSDictionary<NSString *, NSString *> *dict in self.apps) {
-        NSMutableDictionary<NSString *, NSString *> *mutableDict = [dict mutableCopy];
-        [table_apps addObject:mutableDict];
-        [mutableDict release];
-    }
-    self.table_apps = table_apps;
-    [table_apps release];
-
-    NSArray<NSTableColumn *> *columns = [apps_table tableColumns];
-    columns[0].identifier = kAppMenuTitleKey;
-    columns[1].identifier = kAppMenuCommandKey;
-    columns[2].identifier = kAppMenuHotkeyKey;
-
-    [apps_table setDataSource:self];
-    [apps_table selectRowIndexes:[NSIndexSet indexSetWithIndex:0]
-            byExtendingSelection:NO];
-
-    [[apps_table window] makeKeyAndOrderFront:sender];
-    [apps_table reloadData];
-}
-
-- (IBAction)apps_table_done:(id)sender
-{
-    NSTableView * const apps_table = self.apps_table;
-    [apps_table deselectAll:sender];
-
-    [self remove_apps_menu];
-    [self install_apps_menu:self.table_apps];
-
-    [NSUserDefaults.xquartzDefaults setObject:self.table_apps forKey:XQuartzPrefKeyAppsMenu];
-
-    [[apps_table window] orderOut:sender];
-    self.table_apps = nil;
-}
-
-- (IBAction)apps_table_new:(id)sender
-{
-    NSMutableArray<NSMutableDictionary<NSString *, NSString *> *> * const table_apps = self.table_apps;
-    NSTableView * const apps_table = self.apps_table;
-
-    NSInteger row = [apps_table selectedRow];
-    row = (row < 0) ? 0 : row + 1;
-
-    if (row > (NSInteger)table_apps.count)
-        return;
-
-    [apps_table deselectAll:sender];
-
-    NSMutableDictionary<NSString *, NSString *> *item = [@{
-        kAppMenuTitleKey   : @"",
-        kAppMenuCommandKey : @"",
-        kAppMenuHotkeyKey  : @""
-    } mutableCopy];
-
-    [table_apps insertObject:item atIndex:row];
-    [item release];
-
-    [apps_table reloadData];
-    [apps_table selectRowIndexes:[NSIndexSet indexSetWithIndex:row] byExtendingSelection:NO];
-}
-
-- (IBAction)apps_table_duplicate:(id)sender
-{
-    NSMutableArray<NSMutableDictionary<NSString *, NSString *> *> * const table_apps = self.table_apps;
-    NSTableView * const apps_table = self.apps_table;
-    NSInteger row = [apps_table selectedRow];
-
-    if (row < 0) {
-        [self apps_table_new:sender];
-        return;
-    }
-
-    if (row >= (NSInteger)table_apps.count)
-        return;
-
-    [apps_table deselectAll:sender];
-
-    NSMutableDictionary<NSString *, NSString *> *copy = [table_apps[row] mutableCopy];
-    [table_apps insertObject:copy atIndex:row + 1];
-    [copy release];
-
-    [apps_table reloadData];
-    [apps_table selectRowIndexes:[NSIndexSet indexSetWithIndex:row + 1] byExtendingSelection:NO];
-}
-
-- (IBAction)apps_table_delete:(id)sender
-{
-    NSMutableArray<NSMutableDictionary<NSString *, NSString *> *> * const table_apps = self.table_apps;
-    NSTableView * const apps_table = self.apps_table;
-    NSInteger row = [apps_table selectedRow];
-
-    if (row >= 0 && row < (NSInteger)table_apps.count) {
-        [apps_table deselectAll:sender];
-        [table_apps removeObjectAtIndex:row];
-    }
-
-    [apps_table reloadData];
-
-    if (table_apps.count > 0) {
-        NSInteger nextRow = MIN(row, (NSInteger)table_apps.count - 1);
-        [apps_table selectRowIndexes:[NSIndexSet indexSetWithIndex:nextRow] byExtendingSelection:NO];
     }
 }
 

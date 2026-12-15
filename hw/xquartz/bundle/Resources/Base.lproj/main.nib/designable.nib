@@ -669,7 +669,7 @@
             </view>
             <point key="canvasLocation" x="27" y="369"/>
         </window>
-        <window title="X11 Application Menu" allowsToolTipsWhenApplicationIsInactive="NO" autorecalculatesKeyViewLoop="NO" deferred="NO" releasedWhenClosed="NO" visibleAtLaunch="NO" frameAutosaveName="x11_apps" animationBehavior="default" id="285" userLabel="EditPrograms" customClass="NSPanel">
+		<window identifier="EditPrograms" title="X11 Application Menu" allowsToolTipsWhenApplicationIsInactive="NO" autorecalculatesKeyViewLoop="NO" deferred="NO" releasedWhenClosed="NO" visibleAtLaunch="NO" frameAutosaveName="x11_apps" animationBehavior="default" id="285" userLabel="EditPrograms" customClass="NSPanel">
             <windowStyleMask key="styleMask" titled="YES" closable="YES" resizable="YES"/>
             <windowPositionMask key="initialPositionMask" leftStrut="YES" rightStrut="YES" topStrut="YES" bottomStrut="YES"/>
             <rect key="contentRect" x="302" y="440" width="454" height="271"/>
@@ -679,6 +679,17 @@
                 <rect key="frame" x="0.0" y="0.0" width="454" height="271"/>
                 <autoresizingMask key="autoresizingMask"/>
                 <subviews>
+					<button imageHugsTitle="YES" verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="310">
+						<rect key="frame" x="340" y="223" width="100" height="32"/>
+						<autoresizingMask key="autoresizingMask" flexibleMinX="YES" flexibleMinY="YES"/>
+						<buttonCell key="cell" type="push" title="Add Item" bezelStyle="rounded" alignment="center" state="on" borderStyle="border" inset="2" id="100310">
+							<behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
+							<font key="font" metaFont="system"/>
+						</buttonCell>
+						<connections>
+							<action selector="add:" target="B7q-6w-79a" id="FMW-cE-kzm"/>
+						</connections>
+					</button>
                     <button imageHugsTitle="YES" verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="292">
                         <rect key="frame" x="340" y="191" width="100" height="32"/>
                         <autoresizingMask key="autoresizingMask" flexibleMinX="YES" flexibleMinY="YES"/>
@@ -698,7 +709,8 @@
                             <font key="font" metaFont="system"/>
                         </buttonCell>
                         <connections>
-                            <action selector="apps_table_delete:" target="-2" id="303"/>
+							<action selector="remove:" target="B7q-6w-79a" id="MAX-j3-SkX"/>
+							<binding destination="B7q-6w-79a" name="enabled" keyPath="canRemove" id="6Qc-RK-5Rb"/>
                         </connections>
                     </button>
                     <scrollView fixedFrame="YES" horizontalLineScroll="19" horizontalPageScroll="10" verticalLineScroll="19" verticalPageScroll="10" usesPredominantAxisScrolling="NO" translatesAutoresizingMaskIntoConstraints="NO" id="295">
@@ -706,9 +718,9 @@
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <clipView key="contentView" id="pFz-p0-8Hk">
                             <rect key="frame" x="1" y="1" width="316" height="229"/>
-                            <autoresizingMask key="autoresizingMask"/>
+							<autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                             <subviews>
-                                <tableView verticalHuggingPriority="750" allowsExpansionToolTips="YES" columnReordering="NO" multipleSelection="NO" autosaveColumns="NO" headerView="300295" id="296">
+								<tableView identifier="EditorTableView" verticalHuggingPriority="750" allowsExpansionToolTips="YES" alternatingRowBackgroundColors="YES" columnReordering="NO" multipleSelection="NO" autosaveColumns="NO" headerView="300295" id="296">
                                     <rect key="frame" x="0.0" y="0.0" width="316" height="201"/>
                                     <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                                     <size key="intercellSpacing" width="3" height="2"/>
@@ -726,6 +738,9 @@
                                                 <color key="backgroundColor" white="1" alpha="1" colorSpace="calibratedWhite"/>
                                             </textFieldCell>
                                             <tableColumnResizingMask key="resizingMask" resizeWithTable="YES" userResizable="YES"/>
+											<connections>
+												<binding destination="B7q-6w-79a" name="value" keyPath="arrangedObjects.title" id="67k-ld-gTb"/>
+											</connections>
                                         </tableColumn>
                                         <tableColumn width="86.5" minWidth="40" maxWidth="1000" id="297">
                                             <tableHeaderCell key="headerCell" lineBreakMode="truncatingTail" borderStyle="border" alignment="left" title="Command">
@@ -738,6 +753,9 @@
                                                 <color key="backgroundColor" white="1" alpha="1" colorSpace="calibratedWhite"/>
                                             </textFieldCell>
                                             <tableColumnResizingMask key="resizingMask" resizeWithTable="YES" userResizable="YES"/>
+											<connections>
+												<binding destination="B7q-6w-79a" name="value" keyPath="arrangedObjects.command" id="J6f-3c-nHJ"/>
+											</connections>
                                         </tableColumn>
                                         <tableColumn width="58.5" minWidth="10" maxWidth="1000" id="535">
                                             <tableHeaderCell key="headerCell" lineBreakMode="truncatingTail" borderStyle="border" alignment="left" title="Shortcut">
@@ -750,8 +768,15 @@
                                                 <color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog"/>
                                             </textFieldCell>
                                             <tableColumnResizingMask key="resizingMask" resizeWithTable="YES" userResizable="YES"/>
+											<connections>
+												<binding destination="B7q-6w-79a" name="value" keyPath="arrangedObjects.hotkey" id="qdV-HN-Cc5"/>
+											</connections>
                                         </tableColumn>
                                     </tableColumns>
+									<connections>
+										<binding destination="B7q-6w-79a" name="content" keyPath="arrangedObjects" id="m5q-AJ-yzq"/>
+										<binding destination="B7q-6w-79a" name="selectionIndexes" keyPath="selectionIndexes" previousBinding="m5q-AJ-yzq" id="hA4-kJ-Jt8"/>
+									</connections>
                                 </tableView>
                             </subviews>
                         </clipView>
@@ -768,17 +793,6 @@
                             <autoresizingMask key="autoresizingMask"/>
                         </tableHeaderView>
                     </scrollView>
-                    <button imageHugsTitle="YES" verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="310">
-                        <rect key="frame" x="340" y="223" width="100" height="32"/>
-                        <autoresizingMask key="autoresizingMask" flexibleMinX="YES" flexibleMinY="YES"/>
-                        <buttonCell key="cell" type="push" title="Add Item" bezelStyle="rounded" alignment="center" state="on" borderStyle="border" inset="2" id="100310">
-                            <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
-                            <font key="font" metaFont="system"/>
-                        </buttonCell>
-                        <connections>
-                            <action selector="apps_table_new:" target="-2" id="311"/>
-                        </connections>
-                    </button>
                 </subviews>
             </view>
             <point key="canvasLocation" x="-523" y="351"/>

@@ -79,14 +79,13 @@
 @property (nonatomic, readwrite, strong) IBOutlet NSMenuItem *copy_menu_item;
 @property (nonatomic, readwrite, strong) IBOutlet NSMenu *dock_apps_menu;
 @property (nonatomic, readwrite, strong) IBOutlet NSTableView *apps_table;
-
 @property (nonatomic, readwrite, strong) IBOutlet NSMenu *dock_menu;
 
 @property (nonatomic, readwrite, assign) OSX_BOOL can_quit;
 
 - (void)set_window_menu:(NSArray *)list;
 - (void)set_window_menu_check:(NSNumber *)n;
-- (void)set_apps_menu:(NSArray *)list;
+- (void)set_apps_menu:(NSArray<NSDictionary<NSString *, NSString *> *> *)list;
 #ifdef XQUARTZ_SPARKLE
 - (void)setup_sparkle;
 - (void)updater:(SUUpdater *)updater willInstallUpdate:(SUAppcastItem *)

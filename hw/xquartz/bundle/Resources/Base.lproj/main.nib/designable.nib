@@ -75,7 +75,7 @@
                             <menuItem title="Toggle Full Screen" keyEquivalent="a" id="544">
                                 <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
                                 <connections>
-                                    <action selector="toggle_fullscreen:" target="-2" id="548"/>
+									<action selector="toggle_fullscreen:" target="-1" id="hOq-FS-5rd"/>
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="545">
@@ -138,18 +138,18 @@
                         <items>
                             <menuItem title="Close" keyEquivalent="w" id="203">
                                 <connections>
-                                    <action selector="close_window:" target="-2" id="205"/>
+									<action selector="close_window:" target="-1" id="UFZ-iR-TrC"/>
                                 </connections>
                             </menuItem>
                             <menuItem title="Minimize" keyEquivalent="m" id="23">
                                 <connections>
-                                    <action selector="minimize_window:" target="-2" id="202"/>
+									<action selector="minimize_window:" target="-1" id="729-Ak-BEA"/>
                                 </connections>
                             </menuItem>
                             <menuItem title="Zoom" keyEquivalent="z" id="204">
                                 <modifierMask key="keyEquivalentModifierMask" control="YES" command="YES"/>
                                 <connections>
-                                    <action selector="zoom_window:" target="-2" id="206"/>
+									<action selector="zoom_window:" target="-1" id="9zI-kc-QKc"/>
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="92">
@@ -157,13 +157,13 @@
                             </menuItem>
                             <menuItem title="Cycle Through Windows" keyEquivalent="`" id="537">
                                 <connections>
-                                    <action selector="next_window:" target="-2" id="539"/>
+									<action selector="next_window:" target="-1" id="t6W-51-Avy"/>
                                 </connections>
                             </menuItem>
                             <menuItem title="Reverse Cycle Through Windows" keyEquivalent="`" id="538">
                                 <modifierMask key="keyEquivalentModifierMask" shift="YES" command="YES"/>
                                 <connections>
-                                    <action selector="previous_window:" target="-2" id="540"/>
+									<action selector="previous_window:" target="-1" id="ksG-Xr-2Dn"/>
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="536">
@@ -171,7 +171,7 @@
                             </menuItem>
                             <menuItem title="Bring All to Front" id="5">
                                 <connections>
-                                    <action selector="bring_to_front:" target="-2" id="207"/>
+									<action selector="bring_to_front:" target="-1" id="jJg-bT-kCj"/>
                                 </connections>
                             </menuItem>
                         </items>
@@ -182,7 +182,7 @@
                         <items>
                             <menuItem title="X11 Help" id="421">
                                 <connections>
-                                    <action selector="x11_help:" target="-2" id="422"/>
+									<action selector="x11_help:" target="-1" id="kwB-ne-zb1"/>
                                 </connections>
                             </menuItem>
                         </items>
@@ -221,9 +221,6 @@
 													<binding destination="vdu-h1-bTY" name="value" keyPath="values.enable_fake_buttons" id="aXG-5D-frq"/>
 												</connections>
                                             </buttonCell>
-                                            <connections>
-                                                <action selector="prefs_changed:" target="-2" id="394"/>
-                                            </connections>
                                         </button>
                                         <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="365">
                                             <rect key="frame" x="36" y="162" width="385" height="42"/>
@@ -246,9 +243,6 @@
 													<binding destination="vdu-h1-bTY" name="value" keyPath="values.sync_keymap" id="zrk-UR-atp"/>
 												</connections>
                                             </buttonCell>
-                                            <connections>
-												<action selector="prefs_changed:" target="-2" id="395"/>
-                                            </connections>
                                         </button>
                                         <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="369">
                                             <rect key="frame" x="36" y="126" width="385" height="14"/>
@@ -269,9 +263,6 @@
 													<binding destination="vdu-h1-bTY" name="value" keyPath="values.enable_key_equivalents" id="6VH-sv-QyS"/>
 												</connections>
                                             </buttonCell>
-                                            <connections>
-												<action selector="prefs_changed:" target="-2" id="396"/>
-                                            </connections>
                                         </button>
 										<textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="364">
 											<rect key="frame" x="36" y="60" width="385" height="31"/>
@@ -292,9 +283,6 @@
 													<binding destination="vdu-h1-bTY" name="value" keyPath="values.option_sends_alt" id="k9K-E1-yem"/>
 												</connections>
                                             </buttonCell>
-                                            <connections>
-                                                <action selector="prefs_changed:" target="-2" id="300480"/>
-                                            </connections>
                                         </button>
 										<textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="300476">
 											<rect key="frame" x="36" y="-1" width="385" height="31"/>
@@ -346,9 +334,6 @@
                                                     </binding>
                                                 </connections>
                                             </popUpButtonCell>
-                                            <connections>
-                                                <action selector="prefs_changed:" target="-2" id="398"/>
-                                            </connections>
                                         </popUpButton>
                                         <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="388" translatesAutoresizingMaskIntoConstraints="NO" id="386">
                                             <rect key="frame" x="36" y="183" width="392" height="14"/>
@@ -397,7 +382,6 @@
 												</connections>
                                             </buttonCell>
                                             <connections>
-                                                <action selector="prefs_changed:" target="-2" id="300475"/>
                                                 <binding destination="vdu-h1-bTY" name="enabled" keyPath="values.rootless" id="SyE-in-Ec7"/>
                                             </connections>
                                         </button>
@@ -419,9 +403,6 @@
 													<binding destination="vdu-h1-bTY" name="value" keyPath="values.sync_pasteboard" id="bLJ-87-z1D"/>
 												</connections>
                                             </buttonCell>
-                                            <connections>
-                                                <action selector="prefs_changed:" target="-2" id="300465"/>
-                                            </connections>
                                         </button>
 										<textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="300423">
                                             <rect key="frame" x="36" y="188" width="385" height="28"/>
@@ -443,7 +424,6 @@
 												</connections>
 											</buttonCell>
 											<connections>
-												<action selector="prefs_changed:" target="-2" id="300466"/>
 												<binding destination="vdu-h1-bTY" name="enabled" keyPath="values.sync_pasteboard" id="vcF-cA-hkr"/>
 											</connections>
 										</button>
@@ -469,9 +449,6 @@
 													<binding destination="vdu-h1-bTY" name="value" keyPath="values.sync_pasteboard_to_clipboard" id="9jZ-7e-rt2"/>
 												</connections>
                                             </buttonCell>
-                                            <connections>
-                                                <action selector="prefs_changed:" target="-2" id="300467"/>
-                                            </connections>
 											<connections>
 												<binding destination="vdu-h1-bTY" name="enabled" keyPath="values.sync_pasteboard" id="tFJ-XF-pYa"/>
 											</connections>
@@ -486,9 +463,6 @@
 													<binding destination="vdu-h1-bTY" name="value" keyPath="values.sync_pasteboard_to_primary" id="vaB-Yz-dnF"/>
 												</connections>
                                             </buttonCell>
-                                            <connections>
-                                                <action selector="prefs_changed:" target="-2" id="300468"/>
-                                            </connections>
 											<connections>
 												<binding destination="vdu-h1-bTY" name="enabled" keyPath="values.sync_pasteboard" id="OSj-gD-PCJ"/>
 											</connections>
@@ -503,9 +477,6 @@
 													<binding destination="vdu-h1-bTY" name="value" keyPath="values.sync_primary_on_select" id="7Zr-re-89Z"/>
 												</connections>
                                             </buttonCell>
-                                            <connections>
-                                                <action selector="prefs_changed:" target="-2" id="300469"/>
-                                            </connections>
 											<connections>
 												<binding destination="vdu-h1-bTY" name="enabled" keyPath="values.sync_pasteboard" id="DIY-ie-emE"/>
 											</connections>
@@ -540,9 +511,6 @@
 													<binding destination="vdu-h1-bTY" name="value" keyPath="values.wm_click_through" id="7dx-hg-L4r"/>
 												</connections>
                                             </buttonCell>
-                                            <connections>
-                                                <action selector="prefs_changed:" target="-2" id="300389"/>
-                                            </connections>
                                         </button>
 										<textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="300358">
                                             <rect key="frame" x="23" y="175" width="385" height="31"/>
@@ -564,9 +532,6 @@
 													<binding destination="vdu-h1-bTY" name="value" keyPath="values.wm_ffm" id="49B-Ak-d0Q"/>
 												</connections>
                                             </buttonCell>
-                                            <connections>
-                                                <action selector="prefs_changed:" target="-2" id="300390"/>
-                                            </connections>
                                         </button>
 										<textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="300364">
                                             <rect key="frame" x="23" y="128" width="385" height="17"/>
@@ -587,9 +552,6 @@
 													<binding destination="vdu-h1-bTY" name="value" keyPath="values.wm_focus_on_new_window" id="dMQ-xK-NxF"/>
 												</connections>
                                             </buttonCell>
-                                            <connections>
-                                                <action selector="prefs_changed:" target="-2" id="300391"/>
-                                            </connections>
                                         </button>
 										<textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="300370">
                                             <rect key="frame" x="23" y="73" width="385" height="28"/>
@@ -615,10 +577,14 @@
                                             <buttonCell key="cell" type="check" title="Authenticate connections" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="100374">
                                                 <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
                                                 <font key="font" metaFont="system"/>
+												<connections>
+													<binding destination="vdu-h1-bTY" name="value" keyPath="values.no_auth" id="OdG-7P-hvw">
+														<dictionary key="options">
+															<string key="NSValueTransformerName">NSNegateBoolean</string>
+														</dictionary>
+													</binding>
+												</connections>
                                             </buttonCell>
-                                            <connections>
-                                                <action selector="prefs_changed:" target="-2" id="399"/>
-                                            </connections>
                                         </button>
 										<textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="376">
 											<rect key="frame" x="36" y="162" width="385" height="42"/>
@@ -636,10 +602,14 @@
                                             <buttonCell key="cell" type="check" title="Allow connections from network clients" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="100375">
                                                 <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
                                                 <font key="font" metaFont="system"/>
+												<connections>
+													<binding destination="vdu-h1-bTY" name="value" keyPath="values.nolisten_tcp" id="eoS-Og-NNk">
+														<dictionary key="options">
+															<string key="NSValueTransformerName">NSNegateBoolean</string>
+														</dictionary>
+													</binding>
+												</connections>
                                             </buttonCell>
-                                            <connections>
-                                                <action selector="prefs_changed:" target="-2" id="401"/>
-                                            </connections>
                                         </button>
 										<textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="377">
                                             <rect key="frame" x="36" y="85" width="385" height="42"/>

@@ -40,16 +40,17 @@
         <customObject id="-1" userLabel="First Responder" customClass="FirstResponder"/>
         <customObject id="-3" userLabel="Application" customClass="X11Application">
             <connections>
-                <outlet property="delegate" destination="-2" id="SsH-2U-Qun"/>
                 <outlet property="dockMenu" destination="423" id="bfO-GQ-fSd"/>
                 <outlet property="helpMenu" destination="420" id="bya-8S-NbY"/>
                 <outlet property="mainMenu" destination="29" id="fe3-6I-N1H"/>
+				<outlet property="servicesMenu" destination="130" id="RlN-iH-daV"/>
+				<outlet property="windowsMenu" destination="24" id="LoF-Gk-fn0"/>
             </connections>
         </customObject>
-        <menu title="MainMenu" systemMenu="main" id="29" userLabel="MainMenu">
+		<menu title="MainMenu" systemMenu="main" identifier="mainMenu" id="29" userLabel="MainMenu">
             <items>
                 <menuItem title="X11" id="56">
-                    <menu key="submenu" title="X11" systemMenu="apple" id="57">
+                    <menu key="submenu" title="X11" systemMenu="apple" identifier="specialMenu" id="57">
                         <items>
                             <menuItem title="About X11" id="58">
                                 <modifierMask key="keyEquivalentModifierMask"/>
@@ -59,14 +60,14 @@
                             </menuItem>
                             <menuItem title="Preferences..." keyEquivalent="," id="129">
                                 <connections>
-									<action selector="prefs_show:" target="-1" id="cWU-ve-eer"/>
+									<action selector="makeKeyAndOrderFront:" target="244" id="udb-ZD-5Y5"/>
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="143">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
                             <menuItem title="Services" id="131">
-                                <menu key="submenu" title="Services" systemMenu="services" id="130"/>
+                                <menu key="submenu" title="ServicesMenu" systemMenu="services" identifier="servicesMenu" id="130"/>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="144">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
@@ -74,7 +75,7 @@
                             <menuItem title="Toggle Full Screen" keyEquivalent="a" id="544">
                                 <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
                                 <connections>
-									<action selector="toggle_fullscreen:" target="-1" id="hOq-FS-5rd"/>
+									<action selector="toggleFullScreen:" target="-1" id="xNd-Cr-Tui"/>
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="545">
@@ -108,14 +109,15 @@
                     </menu>
                 </menuItem>
                 <menuItem title="Applications" id="269">
-                    <menu key="submenu" title="Applications" id="270">
+					<menu key="submenu" title="Applications" identifier="appsMenu" id="270">
                         <items>
-                            <menuItem isSeparatorItem="YES" id="272">
+							<menuItem isSeparatorItem="YES" identifier="appsSeparator" id="272">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
                             <menuItem title="Customize..." id="305">
+								<modifierMask key="keyEquivalentModifierMask"/>
                                 <connections>
-									<action selector="apps_table_show:" target="-1" id="04U-g8-2jR"/>
+									<action selector="makeKeyAndOrderFront:" target="285" id="aZV-hI-UdB"/>
                                 </connections>
                             </menuItem>
                         </items>
@@ -135,23 +137,23 @@
                         </items>
                     </menu>
                 </menuItem>
-                <menuItem title="Window" id="19">
-                    <menu key="submenu" title="Window" systemMenu="window" id="24">
+                <menuItem title="Windows" id="19">
+                    <menu key="submenu" title="WindowsMenu" systemMenu="window" identifier="windowsMenu" id="24">
                         <items>
                             <menuItem title="Close" keyEquivalent="w" id="203">
                                 <connections>
-									<action selector="close_window:" target="-1" id="UFZ-iR-TrC"/>
+									<action selector="performClose:" target="-1" id="0ro-AR-kIh"/>
                                 </connections>
                             </menuItem>
                             <menuItem title="Minimize" keyEquivalent="m" id="23">
                                 <connections>
-									<action selector="minimize_window:" target="-1" id="729-Ak-BEA"/>
+									<action selector="performMiniaturize:" target="-1" id="JhG-0V-LI6"/>
                                 </connections>
                             </menuItem>
                             <menuItem title="Zoom" keyEquivalent="z" id="204">
                                 <modifierMask key="keyEquivalentModifierMask" control="YES" command="YES"/>
                                 <connections>
-									<action selector="zoom_window:" target="-1" id="9zI-kc-QKc"/>
+									<action selector="performZoom:" target="-1" id="7VX-B0-FKO"/>
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="92">
@@ -173,18 +175,18 @@
                             </menuItem>
                             <menuItem title="Bring All to Front" id="5">
                                 <connections>
-									<action selector="bring_to_front:" target="-1" id="jJg-bT-kCj"/>
+									<action selector="arrangeInFront:" target="-1" id="7ZG-aa-AKu"/>
                                 </connections>
                             </menuItem>
                         </items>
                     </menu>
                 </menuItem>
                 <menuItem title="Help" id="419">
-                    <menu key="submenu" title="Help" id="420">
+                    <menu key="submenu" title="HelpMenu" identifier="helpMenu" id="420">
                         <items>
                             <menuItem title="X11 Help" id="421">
                                 <connections>
-									<action selector="x11_help:" target="-1" id="kwB-ne-zb1"/>
+									<action selector="showHelp:" target="-3" id="unr-Be-wEY"/>
                                 </connections>
                             </menuItem>
                         </items>
@@ -641,7 +643,7 @@
             </view>
             <point key="canvasLocation" x="27" y="369"/>
         </window>
-		<window identifier="EditPrograms" title="X11 Application Menu" allowsToolTipsWhenApplicationIsInactive="NO" autorecalculatesKeyViewLoop="NO" deferred="NO" releasedWhenClosed="NO" frameAutosaveName="x11_apps" animationBehavior="default" id="285" userLabel="EditPrograms" customClass="NSPanel">
+		<window identifier="EditPrograms" title="X11 Application Menu" allowsToolTipsWhenApplicationIsInactive="NO" autorecalculatesKeyViewLoop="NO" deferred="NO" releasedWhenClosed="NO" visibleAtLaunch="NO" frameAutosaveName="x11_apps" animationBehavior="default" id="285" userLabel="EditPrograms" customClass="NSPanel">
             <windowStyleMask key="styleMask" titled="YES" closable="YES" resizable="YES"/>
             <windowPositionMask key="initialPositionMask" leftStrut="YES" rightStrut="YES" topStrut="YES" bottomStrut="YES"/>
             <rect key="contentRect" x="302" y="440" width="454" height="271"/>
@@ -766,20 +768,20 @@
             </view>
             <point key="canvasLocation" x="-523" y="351"/>
         </window>
-        <menu title="Menu" id="423" userLabel="DockMenu">
+		<menu title="DockMenu" identifier="dockMenu" id="423" userLabel="DockMenu">
             <items>
                 <menuItem isSeparatorItem="YES" id="524">
                     <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                 </menuItem>
                 <menuItem title="Applications" id="526">
-                    <menu key="submenu" title="Applications" id="527">
+                    <menu key="submenu" title="DockAppsMenu" identifier="dockApps" id="527">
                         <items>
 							<menuItem isSeparatorItem="YES" identifier="appsSeparator" id="533">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
                             <menuItem title="Customize…" id="532">
                                 <connections>
-                                    <action selector="apps_table_show:" target="-2" id="534"/>
+									<action selector="makeKeyAndOrderFront:" target="285" id="org-T2-aP3"/>
                                 </connections>
                             </menuItem>
                         </items>

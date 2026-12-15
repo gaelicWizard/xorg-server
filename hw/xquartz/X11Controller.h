@@ -76,9 +76,7 @@
 @property (nonatomic, readwrite, strong) IBOutlet NSMenuItem *dock_window_separator;
 @property (nonatomic, readwrite, strong) IBOutlet NSMenuItem *toggle_fullscreen_item;
 
-@property (nonatomic, readwrite, strong) IBOutlet NSMenuItem *copy_menu_item;
 @property (nonatomic, readwrite, strong) IBOutlet NSMenu *dock_apps_menu;
-@property (nonatomic, readwrite, strong) IBOutlet NSMenu *dock_menu;
 
 @property (nonatomic, readwrite, assign) OSX_BOOL can_quit;
 
@@ -92,22 +90,17 @@
 - (void)server_ready;
 - (OSX_BOOL)application:(NSApplication *)app openFile:(NSString *)filename;
 
-- (IBAction)apps_table_show:(id)sender;
-- (IBAction)apps_table_done:(id)sender;
-- (IBAction)apps_table_new:(id)sender;
-- (IBAction)apps_table_duplicate:(id)sender;
-- (IBAction)apps_table_delete:(id)sender;
-- (IBAction)bring_to_front:(id)sender;
-- (IBAction)close_window:(id)sender;
-- (IBAction)minimize_window:(id)sender;
-- (IBAction)zoom_window:(id)sender;
+- (IBAction)arrangeInFront:(id)sender;
+- (IBAction)performClose:(id)sender;
+- (IBAction)performMiniaturize:(id)sender;
+- (IBAction)performZoom:(id)sender;
 - (IBAction)next_window:(id)sender;
 - (IBAction)previous_window:(id)sender;
 - (IBAction)enable_fullscreen_changed:(id)sender;
 - (IBAction)toggleFullScreen:(id)sender;
 - (IBAction)showPreferencesWindow:(id)sender;
 - (IBAction)quit:(id)sender;
-- (IBAction)x11_help:(id)sender;
+- (IBAction)showHelp:(id)sender;
 
 @end
 

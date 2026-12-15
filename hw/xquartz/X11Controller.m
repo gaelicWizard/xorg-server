@@ -214,7 +214,7 @@ extern char *bundle_id_prefix;
 - (void) set_window_menu:(NSArray <NSArray <NSString *> *> *)list
 {
     NSMenu * const menu = X11App.windowsMenu;
-    NSMenu * const dock_menu = self.dock_menu;
+    NSMenu * const dock_menu = X11App.dockMenu;
 
     /* First, remove the existing items from the Window Menu */
     NSInteger itemsToRemove = self.windows_menu_nitems;
@@ -283,7 +283,7 @@ extern char *bundle_id_prefix;
 - (void) set_window_menu_check:(NSNumber *)nn
 {
     NSMenu * const menu = X11App.windowsMenu;
-    NSMenu * const dock_menu = self.dock_menu;
+    NSMenu * const dock_menu = X11App.dockMenu;
     NSMenuItem *item;
     int n = nn.intValue;
 
@@ -636,12 +636,12 @@ extern char *bundle_id_prefix;
         NSBeep();                       /* FIXME: something here */
 }
 
-- (IBAction)bring_to_front:sender
+- (IBAction)arrangeInFront:sender
 {
     DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMBringAllToFront);
 }
 
-- (IBAction)close_window:sender
+- (IBAction)performClose:sender
 {
     if ([X11App x_active])
         DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMCloseWindow);
@@ -649,7 +649,7 @@ extern char *bundle_id_prefix;
         [[NSApp keyWindow] performClose:sender];
 }
 
-- (IBAction)minimize_window:sender
+- (IBAction)performMiniaturize:sender
 {
     if ([X11App x_active])
         DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMMinimizeWindow);
@@ -657,7 +657,7 @@ extern char *bundle_id_prefix;
         [[NSApp keyWindow] performMiniaturize:sender];
 }
 
-- (IBAction)zoom_window:sender
+- (IBAction)performZoom:sender
 {
     if ([X11App x_active])
         DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMZoomWindow);
@@ -688,7 +688,7 @@ extern char *bundle_id_prefix;
     [defaults setBool:XQuartzRootlessDefault forKey:XQuartzPrefKeyRootless];
 }
 
-- (IBAction) toggle_fullscreen:sender
+- (IBAction) toggleFullScreen:sender
 {
     DarwinSendDDXEvent(kXquartzToggleFullscreen, 0);
 }
@@ -760,7 +760,7 @@ extern char *bundle_id_prefix;
     DarwinSendDDXEvent(kXquartzReloadPreferences, 0);
 }
 
-- (IBAction) prefs_show:sender
+- (IBAction) showPreferencesWindow:sender
 {
     NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
 
@@ -814,7 +814,7 @@ extern char *bundle_id_prefix;
     DarwinSendDDXEvent(kXquartzQuit, 0);
 }
 
-- (IBAction) x11_help:sender
+- (IBAction) showHelp:sender
 {
     AHLookupAnchor(CFSTR("com.apple.machelp"), CFSTR("mchlp2276"));
 }
@@ -822,7 +822,7 @@ extern char *bundle_id_prefix;
 - (OSX_BOOL) validateMenuItem:(NSMenuItem *)item
 {
     NSMenu *menu = [item menu];
-    NSMenu * const dock_menu = self.dock_menu;
+    NSMenu * const dock_menu = X11App.dockMenu;
 
     if (item == self.toggle_fullscreen_item)
         return !XQuartzIsRootless;

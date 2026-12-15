@@ -106,9 +106,8 @@
 - (IBAction)next_window:(id)sender;
 - (IBAction)previous_window:(id)sender;
 - (IBAction)enable_fullscreen_changed:(id)sender;
-- (IBAction)toggle_fullscreen:(id)sender;
-- (IBAction)prefs_changed:(id)sender;
-- (IBAction)prefs_show:(id)sender;
+- (IBAction)toggleFullScreen:(id)sender;
+- (IBAction)showPreferencesWindow:(id)sender;
 - (IBAction)quit:(id)sender;
 - (IBAction)x11_help:(id)sender;
 

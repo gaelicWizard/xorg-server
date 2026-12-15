@@ -62,8 +62,8 @@ extern char *bundle_id_prefix;
 @property (nonatomic, readwrite, strong) NSMenuItem *check_for_updates_item; // Programmatically enabled
 #endif
 
-@property (nonatomic, readwrite, strong) NSArray <NSArray <NSString *> *> *apps;
-@property (nonatomic, readwrite, strong) NSMutableArray <NSMutableArray <NSString *> *> *table_apps;
+@property (nonatomic, readwrite, copy) NSArray<NSDictionary<NSString *, NSString *> *> *apps;
+@property (nonatomic, readwrite, strong) NSMutableArray<NSMutableDictionary<NSString*,NSString*>*>*table_apps;
 @property (nonatomic, readwrite, assign) NSInteger windows_menu_nitems;
 @property (nonatomic, readwrite, assign) int checked_window_item;
 @property (nonatomic, readwrite, assign) x_list *pending_apps;
@@ -74,6 +74,10 @@ extern char *bundle_id_prefix;
 
 @implementation X11Controller
 
+static NSString * const kAppMenuTitleKey   = @"title";
+static NSString * const kAppMenuCommandKey = @"command";
+static NSString * const kAppMenuHotkeyKey  = @"hotkey";
+
 - (void)applicationWillFinishLaunching:(NSNotification *)notification {
     [[NSBundle mainBundle] loadNibNamed:@"main"
                                       owner:self
@@ -83,36 +87,47 @@ extern char *bundle_id_prefix;
 - (void) awakeFromNib
 {
     NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
-    NSArray *appsMenu = [defaults arrayForKey:XQuartzPrefKeyAppsMenu];
+    NSArray *rawMenu = [defaults arrayForKey:XQuartzPrefKeyAppsMenu];
 
     [super awakeFromNib];
 
-    if (appsMenu) {
-        int count = appsMenu.count;
+    if (rawMenu != nil) {
+        NSMutableArray<NSDictionary<NSString *, NSString *> *> *items = [NSMutableArray arrayWithCapacity:rawMenu.count];
+        OSX_BOOL needsSave = NO;
 
-        /* convert from [TITLE1 COMMAND1 TITLE2 COMMAND2 ...]
-           to [[TITLE1 COMMAND1] [TITLE2 COMMAND2] ...] format. */
-        if (count > 0 && ![appsMenu[0] isKindOfClass:NSArray.class]) {
-            int i;
-            NSMutableArray *copy, *sub;
-
-            copy = [NSMutableArray arrayWithCapacity:(count / 2)];
-
-            for (i = 0; i < count / 2; i++) {
-                sub = [[NSMutableArray alloc] initWithCapacity:3];
-                [sub addObject:appsMenu[i * 2]];
-                [sub addObject:appsMenu[i * 2 + 1]];
-                [sub addObject:@""];
-                [copy addObject:sub];
-                [sub release];
+        if (rawMenu.count > 0 && [rawMenu[0] isKindOfClass:NSString.class]) {
+            /* Migrate legacy flat format: [TITLE1, COMMAND1, TITLE2, COMMAND2, ...] */
+            for (NSUInteger i = 0; i + 1 < rawMenu.count; i += 2) {
+                [items addObject:@{
+                    kAppMenuTitleKey   : rawMenu[i],
+                    kAppMenuCommandKey : rawMenu[i + 1],
+                    kAppMenuHotkeyKey  : @""
+                }];
             }
+            needsSave = YES;
+        } else {
+            for (id entry in rawMenu) {
+                if ([entry isKindOfClass:NSDictionary.class]) {
+                    [items addObject:entry];
+                } else if ([entry isKindOfClass:NSArray.class]) {
+                    /* Migrate legacy nested array format: @[TITLE, COMMAND, HOTKEY] */
+                    NSArray *arr = (NSArray *)entry;
+                    [items addObject:@{
+                        kAppMenuTitleKey   : arr.count > 0 ? arr[0] : @"",
+                        kAppMenuCommandKey : arr.count > 1 ? arr[1] : @"",
+                        kAppMenuHotkeyKey  : arr.count > 2 ? arr[2] : @""
+                    }];
+                    needsSave = YES;
+                }
+            }
+        }
 
-            appsMenu = copy;
-            [defaults setObject:appsMenu
+        if (needsSave) {
+            [defaults setObject:items
                          forKey:XQuartzPrefKeyAppsMenu];
         }
 
-        [self set_apps_menu:appsMenu];
+        [self set_apps_menu:items];
     }
 
     [NSNotificationCenter.defaultCenter addObserver:self
@@ -161,55 +176,52 @@ extern char *bundle_id_prefix;
     self.apps = nil;
 }
 
-- (void) prepend_apps_item:(NSArray <NSArray <NSString *> *> *)list index:(int)i menu:(NSMenu *)menu
+- (void)prepend_apps_item:(NSArray<NSDictionary<NSString *, NSString *> *> *)list
+                    index:(NSInteger)i
+                     menu:(NSMenu *)menu
 {
-    NSString *title, *shortcut = @"";
-    NSArray <NSString *> *group;
+    NSDictionary<NSString *, NSString *> *group = list[i];
+    NSString *title = group[kAppMenuTitleKey] ?: @"";
+    NSString *shortcut = group[kAppMenuHotkeyKey] ?: @"";
     NSMenuItem *item;
 
-    group = [list objectAtIndex:i];
-    title = [group objectAtIndex:0];
-    if ([group count] >= 3)
-        shortcut = [group objectAtIndex:2];
-
-    if ([title length] != 0) {
-        item = (NSMenuItem *)[menu insertItemWithTitle:title
-                                                action:@selector (
-                                  app_selected:)
-                              keyEquivalent:shortcut atIndex:0];
+    if (title.length != 0) {
+        item = [menu insertItemWithTitle:title
+                                  action:@selector(app_selected:)
+                           keyEquivalent:shortcut
+                                 atIndex:0];
         [item setTarget:self];
         [item setEnabled:YES];
-    }
-    else {
-        item = (NSMenuItem *)[NSMenuItem separatorItem];
+    } else {
+        item = [NSMenuItem separatorItem];
         [menu insertItem:item atIndex:0];
     }
 
-    [item setTag:i + 1];                  /* can't be zero, so add one */
+    [item setTag:i + 1]; /* can't be zero, so add one */
 }
 
-- (void) install_apps_menu:(NSArray <NSArray <NSString *> *> *)list
+- (void)install_apps_menu:(NSArray<NSDictionary<NSString *, NSString *> *> *)list
 {
-    NSMenu *menu;
-    int i, count;
-
-    count = [list count];
-
     NSMenuItem * const apps_separator = self.apps_separator;
     NSMenu * const dock_apps_menu = self.dock_apps_menu;
 
-    if (count == 0 || apps_separator == nil) return;
+    if (list.count == 0 || apps_separator == nil) {
+        self.apps = @[];
+        return;
+    }
 
-    menu = [apps_separator menu];
+    NSMenu * const menu = [apps_separator menu];
 
-    for (i = count - 1; i >= 0; i--) {
+    for (NSInteger i = (NSInteger)list.count - 1; i >= 0; i--) {
         if (menu != nil)
             [self prepend_apps_item:list index:i menu:menu];
         if (dock_apps_menu != nil)
             [self prepend_apps_item:list index:i menu:dock_apps_menu];
     }
 
-    self.apps = list;
+    NSArray<NSDictionary<NSString *, NSString *> *> *frozenList = [[NSArray alloc] initWithArray:list copyItems:YES];
+    self.apps = frozenList;
+    [frozenList release];
 }
 
 - (void) set_window_menu:(NSArray <NSArray <NSString *> *> *)list
@@ -308,7 +320,7 @@ extern char *bundle_id_prefix;
     self.checked_window_item = n;
 }
 
-- (void) set_apps_menu:(NSArray <NSArray <NSString *> *> *)list
+- (void)set_apps_menu:(NSArray<NSDictionary<NSString *, NSString *> *> *)list
 {
     [self remove_apps_menu];
     [self install_apps_menu:list];
@@ -450,147 +462,127 @@ extern char *bundle_id_prefix;
     }
 }
 
-- (void) app_selected:sender
+- (void)app_selected:(id)sender
 {
-    int tag;
-    NSString *item;
-    NSArray <NSArray <NSString *> *> * const apps = self.apps;
+    NSArray<NSDictionary<NSString *, NSString *> *> * const apps = self.apps;
+    NSInteger tag = [sender tag] - 1;
 
-    tag = [sender tag] - 1;
-    if (apps == nil || tag < 0 || tag >= [apps count])
+    if (apps == nil || tag < 0 || tag >= (NSInteger)apps.count)
         return;
 
-    item = [[apps objectAtIndex:tag] objectAtIndex:1];
-
-    [self launch_client:item];
+    NSString *command = apps[tag][kAppMenuCommandKey];
+    if (command.length > 0) {
+        [self launch_client:command];
+    }
 }
 
-- (IBAction) apps_table_show:sender
+- (IBAction)apps_table_show:(id)sender
 {
-    NSArray *columns;
-    NSMutableArray <NSMutableArray <NSString *> *> * const oldapps = self.table_apps;
     NSTableView * const apps_table = self.apps_table;
 
-    NSMutableArray <NSMutableArray <NSString *> *> * const table_apps = [[NSMutableArray alloc] initWithCapacity:1];
-    self.table_apps = table_apps;
-
-    NSArray <NSArray <NSString *> *> * const apps = self.apps;
-    if (apps != nil) {
-        for (NSArray <NSString *> * row in apps) {
-            [table_apps addObject:row.mutableCopy];
-        }
+    NSMutableArray<NSMutableDictionary<NSString *, NSString *> *> *table_apps = [[NSMutableArray alloc] initWithCapacity:self.apps.count];
+    for (NSDictionary<NSString *, NSString *> *dict in self.apps) {
+        NSMutableDictionary<NSString *, NSString *> *mutableDict = [dict mutableCopy];
+        [table_apps addObject:mutableDict];
+        [mutableDict release];
     }
+    self.table_apps = table_apps;
+    [table_apps release];
 
-    columns = [apps_table tableColumns];
-    [[columns objectAtIndex:0] setIdentifier:@"0"];
-    [[columns objectAtIndex:1] setIdentifier:@"1"];
-    [[columns objectAtIndex:2] setIdentifier:@"2"];
+    NSArray<NSTableColumn *> *columns = [apps_table tableColumns];
+    columns[0].identifier = kAppMenuTitleKey;
+    columns[1].identifier = kAppMenuCommandKey;
+    columns[2].identifier = kAppMenuHotkeyKey;
 
     [apps_table setDataSource:self];
     [apps_table selectRowIndexes:[NSIndexSet indexSetWithIndex:0]
-     byExtendingSelection:NO];
+            byExtendingSelection:NO];
 
     [[apps_table window] makeKeyAndOrderFront:sender];
     [apps_table reloadData];
-    if (oldapps != nil)
-        [oldapps release];
 }
 
-- (IBAction) apps_table_done:sender
+- (IBAction)apps_table_done:(id)sender
 {
-    NSMutableArray <NSMutableArray <NSString *> *> * const table_apps = self.table_apps;
     NSTableView * const apps_table = self.apps_table;
-    [apps_table deselectAll:sender];    /* flush edits? */
+    [apps_table deselectAll:sender];
 
     [self remove_apps_menu];
-    [self install_apps_menu:table_apps];
+    [self install_apps_menu:self.table_apps];
 
-    NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
-    [defaults setObject:table_apps forKey:XQuartzPrefKeyAppsMenu];
+    [NSUserDefaults.xquartzDefaults setObject:self.table_apps forKey:XQuartzPrefKeyAppsMenu];
 
     [[apps_table window] orderOut:sender];
-
     self.table_apps = nil;
 }
 
-- (IBAction) apps_table_new:sender
+- (IBAction)apps_table_new:(id)sender
 {
-    NSMutableArray *item;
-    NSMutableArray <NSMutableArray <NSString *> *> * const table_apps = self.table_apps;
+    NSMutableArray<NSMutableDictionary<NSString *, NSString *> *> * const table_apps = self.table_apps;
     NSTableView * const apps_table = self.apps_table;
 
-    int row = [apps_table selectedRow], i;
+    NSInteger row = [apps_table selectedRow];
+    row = (row < 0) ? 0 : row + 1;
 
-    if (row < 0) row = 0;
-    else row = row + 1;
-
-    i = row;
-    if (i > [table_apps count])
-        return;                         /* avoid exceptions */
+    if (row > (NSInteger)table_apps.count)
+        return;
 
     [apps_table deselectAll:sender];
 
-    item = [[NSMutableArray alloc] initWithCapacity:3];
-    [item addObject:@""];
-    [item addObject:@""];
-    [item addObject:@""];
+    NSMutableDictionary<NSString *, NSString *> *item = [@{
+        kAppMenuTitleKey   : @"",
+        kAppMenuCommandKey : @"",
+        kAppMenuHotkeyKey  : @""
+    } mutableCopy];
 
-    [table_apps insertObject:item atIndex:i];
+    [table_apps insertObject:item atIndex:row];
     [item release];
 
     [apps_table reloadData];
-    [apps_table selectRowIndexes:[NSIndexSet indexSetWithIndex:row]
-     byExtendingSelection:NO];
+    [apps_table selectRowIndexes:[NSIndexSet indexSetWithIndex:row] byExtendingSelection:NO];
 }
 
-- (IBAction) apps_table_duplicate:sender
+- (IBAction)apps_table_duplicate:(id)sender
 {
-    NSMutableArray <NSMutableArray <NSString *> *> * const table_apps = self.table_apps;
+    NSMutableArray<NSMutableDictionary<NSString *, NSString *> *> * const table_apps = self.table_apps;
     NSTableView * const apps_table = self.apps_table;
-    int row = [apps_table selectedRow], i;
-    NSMutableArray <NSString *> *item;
+    NSInteger row = [apps_table selectedRow];
 
     if (row < 0) {
         [self apps_table_new:sender];
         return;
     }
 
-    i = row;
-    if (i > [table_apps count] - 1) return;                             /* avoid exceptions */
+    if (row >= (NSInteger)table_apps.count)
+        return;
 
     [apps_table deselectAll:sender];
 
-    item = [[table_apps objectAtIndex:i] mutableCopy];
-    [table_apps insertObject:item atIndex:i];
-    [item release];
+    NSMutableDictionary<NSString *, NSString *> *copy = [table_apps[row] mutableCopy];
+    [table_apps insertObject:copy atIndex:row + 1];
+    [copy release];
 
     [apps_table reloadData];
-    [apps_table selectRowIndexes:[NSIndexSet indexSetWithIndex:row +
-                                  1] byExtendingSelection:NO];
+    [apps_table selectRowIndexes:[NSIndexSet indexSetWithIndex:row + 1] byExtendingSelection:NO];
 }
 
-- (IBAction) apps_table_delete:sender
+- (IBAction)apps_table_delete:(id)sender
 {
-    NSMutableArray <NSMutableArray <NSString *> *> * const table_apps = self.table_apps;
+    NSMutableArray<NSMutableDictionary<NSString *, NSString *> *> * const table_apps = self.table_apps;
     NSTableView * const apps_table = self.apps_table;
-    int row = [apps_table selectedRow];
+    NSInteger row = [apps_table selectedRow];
 
-    if (row >= 0) {
-        int i = row;
-
-        if (i > [table_apps count] - 1) return;                 /* avoid exceptions */
-
+    if (row >= 0 && row < (NSInteger)table_apps.count) {
         [apps_table deselectAll:sender];
-
-        [table_apps removeObjectAtIndex:i];
+        [table_apps removeObjectAtIndex:row];
     }
 
     [apps_table reloadData];
 
-    row = MIN(row, [table_apps count] - 1);
-    if (row >= 0)
-        [apps_table selectRowIndexes:[NSIndexSet indexSetWithIndex:row]
-         byExtendingSelection:NO];
+    if (table_apps.count > 0) {
+        NSInteger nextRow = MIN(row, (NSInteger)table_apps.count - 1);
+        [apps_table selectRowIndexes:[NSIndexSet indexSetWithIndex:nextRow] byExtendingSelection:NO];
+    }
 }
 
 - (NSInteger) numberOfRowsInTableView:(NSTableView *)tableView
@@ -604,34 +596,19 @@ extern char *bundle_id_prefix;
 - (id)             tableView:(NSTableView *)tableView
    objectValueForTableColumn:(NSTableColumn *)tableColumn row:(NSInteger)row
 {
-    NSMutableArray <NSMutableArray <NSString *> *> * const table_apps = self.table_apps;
-    NSArray *item;
-    int col;
+    if (self.table_apps == nil) return nil;
 
-    if (table_apps == nil) return nil;
-
-    col = [[tableColumn identifier] intValue];
-
-    item = [table_apps objectAtIndex:row];
-    if ([item count] > col)
-        return [item objectAtIndex:col];
-    else
-        return @"";
+    NSDictionary<NSString *, NSString *> *item = self.table_apps[row];
+    return item[tableColumn.identifier] ?: @"";
 }
 
 - (void) tableView:(NSTableView *)tableView setObjectValue:(id)object
     forTableColumn:(NSTableColumn *)tableColumn row:(NSInteger)row
 {
-    NSMutableArray <NSMutableArray <NSString *> *> * const table_apps = self.table_apps;
-    NSMutableArray <NSString *> *item;
-    int col;
+    if (self.table_apps == nil) return;
 
-    if (table_apps == nil) return;
-
-    col = [[tableColumn identifier] intValue];
-
-    item = [table_apps objectAtIndex:row];
-    [item replaceObjectAtIndex:col withObject:object];
+    NSMutableDictionary<NSString *, NSString *> *item = self.table_apps[row];
+    item[tableColumn.identifier] = object ?: @"";
 }
 
 - (void) hide_window:sender

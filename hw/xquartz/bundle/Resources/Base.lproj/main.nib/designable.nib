@@ -9,31 +9,11 @@
         <customObject id="-2" userLabel="File's Owner" customClass="X11Controller">
             <connections>
 				<outlet property="apps_panel" destination="285" id="Kwt-Gy-XPb"/>
-                <outlet property="click_through" destination="300359" id="300392"/>
-                <outlet property="copy_menu_item" destination="157" id="300443"/>
-                <outlet property="depth" destination="382" id="389"/>
                 <outlet property="dock_apps_menu" destination="527" id="530"/>
-                <outlet property="dock_menu" destination="423" id="428"/>
                 <outlet property="dock_window_separator" destination="524" id="531"/>
-                <outlet property="enable_auth" destination="374" id="387"/>
-                <outlet property="enable_fullscreen" destination="541" id="546"/>
-                <outlet property="enable_fullscreen_menu" destination="300472" id="300474"/>
-                <outlet property="enable_keyequivs" destination="368" id="393"/>
-                <outlet property="enable_tcp" destination="375" id="388"/>
-                <outlet property="fake_buttons" destination="363" id="391"/>
-                <outlet property="focus_follows_mouse" destination="300362" id="300393"/>
-                <outlet property="focus_on_new_window" destination="300368" id="300394"/>
-                <outlet property="option_sends_alt" destination="300477" id="300481"/>
                 <outlet property="prefs_panel" destination="244" id="402"/>
-                <outlet property="sync_clipboard_to_pasteboard" destination="300453" id="300461"/>
-                <outlet property="sync_keymap" destination="370" id="392"/>
-                <outlet property="sync_pasteboard" destination="300424" id="300444"/>
-                <outlet property="sync_pasteboard_to_clipboard" destination="300447" id="300462"/>
-                <outlet property="sync_pasteboard_to_primary" destination="300451" id="300463"/>
-                <outlet property="sync_primary_immediately" destination="300457" id="300464"/>
                 <outlet property="sync_text1" destination="300455" id="300470"/>
                 <outlet property="sync_text2" destination="300459" id="300471"/>
-                <outlet property="toggle_fullscreen_item" destination="544" id="549"/>
                 <outlet property="x11_about_item" destination="58" id="321"/>
             </connections>
         </customObject>

@@ -27,6 +27,7 @@
                 <outlet property="windowsMenu" destination="24" id="LoF-Gk-fn0"/>
             </connections>
         </customObject>
+		<customObject id="DZg-sB-Uwq" customClass="UpdaterMaybe"/>
         <menu title="MainMenu" systemMenu="main" identifier="mainMenu" id="29" userLabel="MainMenu">
             <items>
                 <menuItem title="X11" id="56">
@@ -38,6 +39,18 @@
                                     <action selector="orderFrontStandardAboutPanel:" target="-3" id="1No-5a-T8V"/>
                                 </connections>
                             </menuItem>
+							<menuItem title="Check for X11 Updates..." identifier="checkForUpdates" id="Tok-Ho-hB3">
+								<modifierMask key="keyEquivalentModifierMask"/>
+								<connections>
+									<action selector="checkForUpdates:" target="DZg-sB-Uwq" id="OFi-H9-cga"/>
+									<binding destination="DZg-sB-Uwq" name="hidden" keyPath="canSelfUpdate" id="z4e-Na-HpW">
+										<dictionary key="options">
+											<string key="NSValueTransformerName">NSNegateBoolean</string>
+										</dictionary>
+									</binding>
+								</connections>
+							</menuItem>
+							<menuItem isSeparatorItem="YES" id="xpk-pG-oLx"/>
                             <menuItem title="Preferences..." keyEquivalent="," id="129">
                                 <connections>
                                     <action selector="makeKeyAndOrderFront:" target="244" id="udb-ZD-5Y5"/>

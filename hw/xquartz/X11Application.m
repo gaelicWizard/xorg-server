@@ -1391,12 +1391,6 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         check_xinitrc();
 
         create_thread(xpbproxy_x_thread, NULL);
-
-#if XQUARTZ_SPARKLE
-        [[X11App controller] setup_sparkle];
-        [[SUUpdater sharedUpdater] resetUpdateCycle];
-        //    [[SUUpdater sharedUpdater] checkForUpdates:X11App];
-#endif
     }
 
     [NSApp run];

@@ -83,7 +83,6 @@
 - (void)set_window_menu:(NSArray *)list;
 - (void)set_window_menu_check:(NSNumber *)n;
 #ifdef XQUARTZ_SPARKLE
-- (void)setup_sparkle;
 - (void)updater:(SUUpdater *)updater willInstallUpdate:(SUAppcastItem *)
    update;
 #endif

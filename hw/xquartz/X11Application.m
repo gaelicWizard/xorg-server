@@ -249,7 +249,9 @@ QuartzModeBundleInit(void);
 
 - (void) dealloc
 {
-    [_controller release];
+#if !__has_feature(objc_arc)
+	[_controller dealloc];
+#endif
     _controller = nil;
     self.ax_windows = nil;
     self.ax_windows_by_id = nil;

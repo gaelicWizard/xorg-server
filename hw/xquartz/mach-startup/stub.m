@@ -153,6 +153,7 @@ mach_legacy(int argc, char **argv, char **envp, char *server_bootstrap_name, int
             return NO;
         }
 
+    if (listener) {
         self.isStandaloneXPC = NO;
         self.activeXPCServiceName = self.stubIdentifier;
         self.xpcListener = listener;

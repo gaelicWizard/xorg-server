@@ -1316,9 +1316,9 @@ wait_for_mieq_init(void);
 int
 X11ApplicationMain(int argc, char **argv, char **envp)
 {
-#ifdef DEBUG
+    //#ifdef DEBUG
     while (access("/tmp/x11-block", F_OK) == 0) sleep(1);
-#endif
+    //#endif
 
     @autoreleasepool {
         X11App = (X11Application *)[X11Application sharedApplication];

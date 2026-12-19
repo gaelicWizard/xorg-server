@@ -546,6 +546,9 @@ WindowPtr
 xprGetXWindow(xp_window_id wid)
 {
     RootlessWindowRec *winRec __block;
+    if (!window_hash_serial_q)
+        return NULL;
+
     dispatch_sync(window_hash_serial_q, ^ {
                       winRec =
                           x_hash_table_lookup(window_hash,
@@ -564,6 +567,9 @@ xprIsX11Window(int windowNumber)
 {
     __block Bool ret = FALSE;
     xp_window_id wid;
+
+    if (!window_hash_serial_q)
+        return FALSE;
 
     if (!xp_lookup_native_window(windowNumber, &wid))
         return FALSE;

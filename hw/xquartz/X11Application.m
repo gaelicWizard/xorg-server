@@ -953,6 +953,7 @@ xpbproxy_x_thread(void *args)
     return NULL;
 }
 
+/* called from quartzStartup.c via server_main() */
 int
 X11ApplicationMain(int argc, char **argv, char **envp)
 {
@@ -987,12 +988,14 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         /*
          * The xpr Quartz mode is statically linked into this server.
          * Initialize all the Quartz functions.
+		 * Implemented in xprScreen.c
          */
         QuartzModeBundleInit();
 
         /* Calculate the height of the menubar so we can avoid it. */
         [X11App.controller refreshMenuBarHeight:NO];
 
+        /* TODO: FIXME: this eventTranslationQueue is what gates sendEvent: to post to X, so it should not be initialized until DIX is. */
         eventTranslationQueue = dispatch_queue_create(BUNDLE_ID_PREFIX ".X11.NSEventsToX11EventsQueue", NULL);
         assert(eventTranslationQueue != NULL);
 
@@ -1008,6 +1011,8 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         }
 
         /* Tell the server thread that it can proceed */
+		/* this starts the X11 Server thread */
+		/* implemented in quartzStartup.c */
         QuartzInitServer(argc, argv, envp);
 
         /* This must be done after QuartzInitServer because it can result in

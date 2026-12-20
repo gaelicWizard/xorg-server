@@ -1026,7 +1026,7 @@ X11ApplicationMain(int argc, char **argv, char **envp)
 
     [NSApp run];
     /* not reached */
-    exit(EXIT_SUCCESS);
+	return EXIT_SUCCESS;
 }
 
 @implementation X11Application (Private)

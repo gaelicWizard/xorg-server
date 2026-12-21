@@ -52,10 +52,13 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <asl.h>
+#include <dispatch/dispatch.h>
 #include <stdlib.h>
 
 extern aslclient aslc;
 extern char *bundle_id_prefix;
+extern Bool noTestExtensions;
+extern Bool noRenderExtension;
 
 @interface X11Controller ()
 #ifdef XQUARTZ_SPARKLE
@@ -70,14 +73,29 @@ extern char *bundle_id_prefix;
 @property (nonatomic, readwrite, assign) OSX_BOOL finished_launching;
 
 @property (nonatomic, readonly, strong) NSArray *topLevelObjects;
+
+/* The open force quit alert, or nil. The alert is a window of its own, not a modal session, so X11 windows keep their
+ * input and a cancel needs no modal loop. A new offer starts a new generation, so the timeout of an earlier alert
+ * cannot close a later one. The owner is the index of the client that sent the offer.
+ */
+@property (nonatomic, readwrite, strong) NSAlert *forceQuitAlert;
+@property (nonatomic, readwrite, assign) unsigned long forceQuitWindow;
+@property (nonatomic, readwrite, assign) int forceQuitOwner;
+@property (nonatomic, readwrite, assign) OSX_BOOL forceQuitXWasActive;
+@property (nonatomic, readwrite, assign) NSUInteger forceQuitGeneration;
+
+- (void)endForceQuit:(int)kind;
+- (void)forceQuitButtonClicked:(NSButton *)sender;
 @end
 
 @implementation X11Controller
 
 - (void)applicationWillFinishLaunching:(NSNotification *)notification {
+    NSArray *topLevelObjects = nil;
     [[NSBundle mainBundle] loadNibNamed:@"main"
                                       owner:self
-                        topLevelObjects:&_topLevelObjects];
+                        topLevelObjects:&topLevelObjects];
+    _topLevelObjects = topLevelObjects;
 }
 
 - (void) awakeFromNib
@@ -926,6 +944,389 @@ extern char *bundle_id_prefix;
 
     /* FIXME: report failures. */
     return YES;
+}
+
+- (void) readDefaults
+{
+    NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
+
+    XQuartzRootlessDefault = [defaults boolForKey:XQuartzPrefKeyRootless];
+    XQuartzFullscreenMenu = [defaults boolForKey:XQuartzPrefKeyFullscreenMenu];
+    XQuartzFullscreenDisableHotkeys = ![defaults boolForKey:XQuartzPrefKeyFullscreenHotkeys];
+
+    darwinFakeButtons = [defaults boolForKey:XQuartzPrefKeyFakeButtons];
+    XQuartzOptionSendsAlt = [defaults boolForKey:XQuartzPrefKeyOptionSendsAlt];
+
+    if (darwinFakeButtons) {
+        NSString * const fake2 = [defaults stringForKey:XQuartzPrefKeyFakeButton2];
+        if (fake2) {
+            darwinFakeMouse2Mask = DarwinParseModifierList(fake2.UTF8String, TRUE);
+        }
+
+        NSString * const fake3 = [defaults stringForKey:XQuartzPrefKeyFakeButton3];
+        if (fake3) {
+            darwinFakeMouse3Mask = DarwinParseModifierList(fake3.UTF8String, TRUE);
+        }
+    }
+
+    NSString * const appKitModifiers = [defaults stringForKey:XQuartzPrefKeyAppKitModifiers];
+    if (appKitModifiers) {
+        darwinAppKitModMask = DarwinParseModifierList(appKitModifiers.UTF8String, TRUE);
+    }
+
+    NSString * const windowItemModifiers = [defaults stringForKey:XQuartzPrefKeyWindowItemModifiers];
+    if (windowItemModifiers) {
+        windowItemModMask = DarwinParseModifierList(windowItemModifiers.UTF8String, FALSE);
+    }
+
+    XQuartzEnableKeyEquivalents = [defaults boolForKey:XQuartzPrefKeyKeyEquivs];
+
+    darwinSyncKeymap = [defaults boolForKey:XQuartzPrefKeySyncKeymap];
+
+    /* OS X 10.8 removed 15-bit backing stores, so depth 15 cannot work.
+     * Use the registered default (From Display).
+     */
+    if ([defaults integerForKey:XQuartzPrefKeyDepth] == 15) {
+        [defaults removeObjectForKey:XQuartzPrefKeyDepth];
+    }
+
+    darwinDesiredDepth = [defaults integerForKey:XQuartzPrefKeyDepth];
+
+    noTestExtensions = ![defaults boolForKey:XQuartzPrefKeyTESTExtension];
+    noRenderExtension = ![defaults boolForKey:XQuartzPrefKeyRENDERExtension];
+
+    XQuartzScrollInDeviceDirection = [defaults boolForKey:XQuartzPrefKeyScrollInDeviceDirection];
+}
+
+- (void) checkXinitrc
+{
+    char *tem, buf[1024];
+    NSString *msg;
+    NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
+
+    if ([defaults boolForKey:XQuartzPrefKeyDoneXinitCheck])
+        return;
+
+    tem = getenv("HOME");
+    if (tem == NULL) goto done;
+
+    snprintf(buf, sizeof(buf), "%s/.xinitrc", tem);
+    if (access(buf, F_OK) != 0)
+        goto done;
+
+    msg =
+        NSLocalizedString(
+            @"You have an existing ~/.xinitrc file.\n\n\
+                             Windows displayed by X11 applications may not have titlebars, or may look \
+                             different to windows displayed by native applications.\n\n\
+                             Would you like to move aside the existing file and use the standard X11 \
+                             environment the next time you start X11?"                                                                                                                                                                                                                                                                                                                                                                  ,
+            @"Startup xinitrc dialog");
+
+    if (NSAlertDefaultReturn ==
+        NSRunAlertPanel(nil, @"%@", NSLocalizedString(@"Yes", @""),
+                        NSLocalizedString(@"No", @""), nil, msg)) {
+        char buf2[1024];
+        int i = -1;
+
+        snprintf(buf2, sizeof(buf2), "%s.old", buf);
+
+        for (i = 1; access(buf2, F_OK) == 0; i++)
+            snprintf(buf2, sizeof(buf2), "%s.old.%d", buf, i);
+
+        rename(buf, buf2);
+    }
+
+done:
+    [defaults setBool:YES forKey:XQuartzPrefKeyDoneXinitCheck];
+}
+
+/*
+ * Set aquaMenuBarHeight to the height of the menu bar on the primary screen.  The height is 0 when the menu bar
+ * auto-hides.  NSMenu.menuBarHeight reports the height of a visible bar even when the bar is hidden, so measure the
+ * top inset of the visibleFrame instead.  The measurement is valid only while we do not hide the bar ourselves.
+ * Call this on the main thread.  If notify is true and the height changed, tell the server thread.
+ */
+- (void) refreshMenuBarHeight:(OSX_BOOL)notify
+{
+    NSScreen * const primaryScreen = NSScreen.screens.firstObject;
+    SystemUIMode mode;
+
+    GetSystemUIMode(&mode, NULL);
+    if (!primaryScreen || mode != kUIModeNormal)
+        return;
+
+    const int height = MAX(0, lround(NSHeight(primaryScreen.frame) - NSMaxY(primaryScreen.visibleFrame)));
+    if (height == aquaMenuBarHeight)
+        return;
+
+    aquaMenuBarHeight = height;
+    if (notify)
+        DarwinSendDDXEvent(kXquartzDisplayChanged, 0);
+}
+
+- (void) setMenuBarVisible:(OSX_BOOL)visible
+{
+    /* Also shows/hides the dock */
+    if (visible)
+        SetSystemUIMode(kUIModeNormal, 0);
+    else
+        SetSystemUIMode(kUIModeAllHidden,
+                        XQuartzFullscreenMenu ? kUIOptionAutoShowMenuBar : 0);                   // kUIModeAllSuppressed or kUIOptionAutoShowMenuBar can be used to allow "mouse-activation"
+
+    [self refreshMenuBarHeight:YES];
+}
+
+- (void) applicationDidChangeScreenParameters:(NSNotification *)notification
+{
+    /* Update aquaMenuBarHeight before notifying the server thread if the user toggled auto-hide. */
+    [self refreshMenuBarHeight:NO];
+
+    /* Xplugin's XP_EVENT_DISPLAY_CHANGED covers changes to the display
+     * configuration itself. Showing, hiding, moving or resizing the dock
+     * never reaches the server, and therefore never reaches the window
+     * manager -- which needs it to keep _NET_WORKAREA and window zooming
+     * honest.  AppKit does tell us, so forward it down the same path a
+     * display change takes.
+     *
+     * This has to happen here rather than in quartz-wm: xp_init() with
+     * XP_DOCK_SUPPORT, which quartz-wm needs for minimize and restore,
+     * leaves that process with no screen parameter notifications at all and
+     * a permanently stale [NSScreen visibleFrame].
+     */
+    DarwinSendDDXEvent(kXquartzDisplayChanged, 0);
+}
+
+/* This is a special method in that it is run from the *SERVER* thread and
+ * not the AppKit thread.  We want to block entering a screen-capturing RandR
+ * mode until we notify the user about how to get out if the X11 client crashes.
+ */
+- (OSX_BOOL) canEnterRandR
+{
+    NSString *title, *msg;
+    NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
+
+    if ([defaults boolForKey:XQuartzPrefKeyNoRANDRAlert] ||
+        XQuartzShieldingWindowLevel != 0)
+        return YES;
+
+    title = NSLocalizedString(@"Enter RandR mode?",
+                              @"Dialog title when switching to RandR");
+    msg = NSLocalizedString(
+        @"An application has requested X11 to change the resolution of your display.  X11 will restore the display to its previous state when the requesting application requests to return to the previous state.  Alternatively, you can use the ⌥⌘A key sequence to force X11 to return to the previous state.",
+        @"Dialog when switching to RandR");
+
+    if (!XQuartzIsRootless)
+        QuartzShowFullscreen(FALSE);
+
+    NSInteger __block alert_result;
+    dispatch_sync(dispatch_get_main_queue(), ^{
+        alert_result = NSRunAlertPanel(title, @"%@",
+                                       NSLocalizedString(@"Allow", @""),
+                                       NSLocalizedString(@"Cancel", @""),
+                                       NSLocalizedString(@"Always Allow", @""), msg);
+    });
+
+    switch (alert_result) {
+    case NSAlertOtherReturn:
+        [defaults setBool:YES forKey:XQuartzPrefKeyNoRANDRAlert];
+
+    case NSAlertDefaultReturn:
+        return YES;
+
+    default:
+        return NO;
+    }
+}
+
+#pragma mark Force quit offer
+
+/* The alert expires, so an alert that nobody answers cannot hold the one alert slot. */
+#define FORCE_QUIT_TIMEOUT 300.0
+
+/* The first limit counts composed characters. The second limit counts UTF-16 units, so combining marks cannot make the
+ * title long.
+ */
+#define FORCE_QUIT_TITLE_MAX 100
+#define FORCE_QUIT_TITLE_MAX_UNITS 300
+
+/* Return YES if C is a control or bidirectional formatting character. */
+static OSX_BOOL
+force_quit_filtered_char(unichar c)
+{
+    if (c <= 0x001f || (c >= 0x007f && c <= 0x009f))
+        return YES;
+    if (c == 0x061c || c == 0x200e || c == 0x200f)
+        return YES;
+    if ((c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069))
+        return YES;
+    return NO;
+}
+
+/* The client controls the title. Keep it short, on one line, and without characters that reorder the text. */
+static NSString *
+force_quit_title(NSString *title)
+{
+    NSMutableString *out = [NSMutableString string];
+    NSUInteger i = 0, len = [title length], n = 0;
+
+    while (i < len) {
+        NSRange r = [title rangeOfComposedCharacterSequenceAtIndex:i];
+        unichar c = [title characterAtIndex:r.location];
+        OSX_BOOL filtered = NO;
+        NSUInteger j;
+
+        i = NSMaxRange(r);
+
+        if (n == FORCE_QUIT_TITLE_MAX || [out length] + r.length > FORCE_QUIT_TITLE_MAX_UNITS) {
+            [out appendString:@"…"];
+            break;
+        }
+
+        if (r.length == 1 && (c == '\n' || c == '\r' || c == '\t' || c == 0x2028 || c == 0x2029)) {
+            [out appendString:@" "];
+            n++;
+            continue;
+        }
+
+        for (j = r.location; j < NSMaxRange(r); j++) {
+            unichar u = [title characterAtIndex:j];
+
+            if (u == '\n' || u == '\r' || u == '\t' || u == 0x2028 || u == 0x2029 || force_quit_filtered_char(u)) {
+                filtered = YES;
+                break;
+            }
+        }
+        if (filtered)
+            continue;
+
+        [out appendString:[title substringWithRange:r]];
+        n++;
+    }
+
+    return [out stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+}
+
+- (void) noteForceQuitPointerEventForWindow:(NSWindow *)window
+{
+    self.forceQuitXWasActive = self.forceQuitAlert != nil &&
+                               window == self.forceQuitAlert.window;
+}
+
+/* KIND is the event kind to send, or -1 for no event. */
+- (void) endForceQuit:(int)kind
+{
+    /* The property holds the only reference. Autoreleasing keeps the alert and its button alive until the click
+     * that called this method ends.
+     */
+    NSAlert * __autoreleasing alert = self.forceQuitAlert;
+    unsigned long xid = self.forceQuitWindow;
+
+    if (alert == nil)
+        return;
+
+    [alert.window orderOut:nil];
+    self.forceQuitAlert = nil;
+
+    /* A click on the alert took the keyboard from the X11 windows. Give it back if nothing else took it since. */
+    if (self.forceQuitXWasActive && !X11App.x_active && X11App.isActive && X11App.keyWindow == nil)
+        [X11App activateX:YES];
+
+    if (kind >= 0)
+        DarwinSendDDXEvent(kXquartzControllerNotify, 2, kind, (uint32_t)xid);
+}
+
+- (void) forceQuitButtonClicked:(NSButton *)sender
+{
+    NSAlert *alert = self.forceQuitAlert;
+
+    /* A button of an alert that ended while the mouse was still down must not answer the next alert. */
+    if (alert == nil || ![alert.buttons containsObject:sender])
+        return;
+    [self endForceQuit:sender == [alert.buttons objectAtIndex:1] ? AppleWMForceQuitAccepted
+                                                                 : AppleWMForceQuitDeclined];
+}
+
+- (void) offerForceQuitForWindow:(unsigned long)xid flags:(unsigned int)flags title:(NSString *)rawTitle owner:(int)owner
+{
+    NSString *title, *header, *message;
+    NSAlert *alert;
+    NSButton *button;
+    NSUInteger generation;
+
+    /* The window manager has no alert to wait for, so it learns at once that this offer ends. */
+    if (self.forceQuitAlert != nil) {
+        DarwinSendDDXEvent(kXquartzControllerNotify, 2, AppleWMForceQuitDeclined, (uint32_t)xid);
+        return;
+    }
+
+    title = force_quit_title(rawTitle != nil ? rawTitle : @"");
+    if ([title length] > 0)
+        header = [NSString
+            stringWithFormat:NSLocalizedString(@"“%@” is not responding.", @"Force quit alert title"), title];
+    else
+        header = NSLocalizedString(@"An X11 application is not responding.", @"Force quit alert title");
+
+    if (flags & AppleWMForceQuitLocal)
+        message = [NSString stringWithFormat:NSLocalizedString(
+                                @"If you force it to quit, X11 closes all of its windows at once. You lose any unsaved "
+                                @"changes. If it does not quit in %d seconds, X11 stops it.",
+                                @"Force quit alert message"),
+                            AppleWMForceQuitTermGrace];
+    else
+        message = NSLocalizedString(
+            @"If you force it to quit, X11 disconnects the application and closes all of its windows. You lose any "
+            @"unsaved changes.",
+            @"Force quit alert message");
+
+    alert = [[NSAlert alloc] init];
+    alert.alertStyle = NSAlertStyleWarning;
+    alert.messageText = header;
+    alert.informativeText = message;
+    [alert addButtonWithTitle:NSLocalizedString(@"Wait", @"Force quit alert button")];
+    [alert addButtonWithTitle:NSLocalizedString(@"Force Quit", @"Force quit alert button")];
+
+    /* Without runModal, the buttons need their own action. */
+    for (button in alert.buttons) {
+        button.target = self;
+        button.action = @selector(forceQuitButtonClicked:);
+    }
+
+    self.forceQuitAlert = alert;
+    self.forceQuitWindow = xid;
+    self.forceQuitOwner = owner;
+    self.forceQuitXWasActive = NO;
+    generation = ++self.forceQuitGeneration;
+
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(FORCE_QUIT_TIMEOUT * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        if (self.forceQuitAlert != nil && self.forceQuitGeneration == generation)
+            [self endForceQuit:AppleWMForceQuitDeclined];
+    });
+
+    /* The alert must show above every X11 window, in every Space, and must not take the keyboard from the window the
+     * user types in. Rooted X11 windows sit at levels up to 23 unless RandR captures the display.
+     */
+    [alert layout];
+    alert.window.level = XQuartzIsRootless ? NSModalPanelWindowLevel
+                                           : MAX(NSMainMenuWindowLevel + 1, XQuartzShieldingWindowLevel + 2);
+    alert.window.collectionBehavior = NSWindowCollectionBehaviorMoveToActiveSpace |
+                                      NSWindowCollectionBehaviorFullScreenAuxiliary;
+    if ([alert.window isKindOfClass:[NSPanel class]]) {
+        NSPanel *panel = (NSPanel *)alert.window;
+
+        panel.becomesKeyOnlyIfNeeded = YES;
+    }
+    [alert.window center];
+    [alert.window orderFrontRegardless];
+}
+
+- (void) cancelForceQuitForWindow:(unsigned long)xid owner:(int)owner
+{
+    /* Only the client of the offer can close the alert. */
+    if (self.forceQuitAlert == nil || owner != self.forceQuitOwner || (xid != 0 && xid != self.forceQuitWindow))
+        return;
+    [self endForceQuit:-1];
 }
 
 @end

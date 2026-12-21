@@ -83,6 +83,15 @@
 
 @property (nonatomic, readwrite, assign) OSX_BOOL can_quit;
 
+- (void)readDefaults;
+- (void)checkXinitrc;
+- (void)refreshMenuBarHeight:(OSX_BOOL)notify;
+- (void)setMenuBarVisible:(OSX_BOOL)visible;
+- (OSX_BOOL)canEnterRandR;
+- (void)offerForceQuitForWindow:(unsigned long)xid flags:(unsigned int)flags title:(NSString *)title owner:(int)owner;
+- (void)cancelForceQuitForWindow:(unsigned long)xid owner:(int)owner;
+- (void)noteForceQuitPointerEventForWindow:(NSWindow *)window;
+
 - (void)set_window_menu:(NSArray *)list;
 - (void)set_window_menu_check:(NSNumber *)n;
 - (void)set_apps_menu:(NSArray<NSDictionary<NSString *, NSString *> *> *)list;

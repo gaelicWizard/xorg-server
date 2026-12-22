@@ -23,14 +23,19 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property (nonatomic, readonly, copy) NSString *key;
 @property (nonatomic, readonly, getter=isReadonly) BOOL readonly;
+@property (nonatomic, readonly, getter=isBoolean) BOOL boolean;
 
 + (nullable instancetype)metadataForSelector:(SEL)selector;
++ (nullable instancetype)metadataForKey:(NSString *)key;
 + (BOOL)hasPropertyForKey:(NSString *)key;
 + (NSSet<NSString *> *)readonlyKeys;
 
 - (BOOL)installMethodOnClass:(Class)cls
                     selector:(SEL)selector
                  settersOnly:(BOOL)settersOnly;
+
+- (nullable id)parseArgumentString:(NSString *)rawValue
+                             error:(NSError * _Nullable * _Nullable)error;
 
 @end
 

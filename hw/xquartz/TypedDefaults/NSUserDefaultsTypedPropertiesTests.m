@@ -464,4 +464,224 @@
     XCTAssertEqualObjects(self.defaults.tpObservedString, @"fromCLI");
 }
 
+#pragma mark - CLI Argument Parsing & NSArgumentDomain
+
+- (void)testParsedTypedDefaultsAllTypesAndUnconsumedOrder {
+    NSArray<NSString *> *args = @[
+        @":0",
+        @"-tpTestString", @"from-cli",
+        @"--tpTestInteger=-42",
+        @"-tpTestUnsignedInteger=18446744073709551600",
+        @"--tpTestFloat", @"2.25",
+        @"-tpTestDouble=6.5",
+        @"-enabled",
+        @"-listen", @"tcp",
+        @"-tpTestBool", @"false",
+        @"--tpCustomSetterBool=1",
+        @"-tpTestNumber", @"77",
+        @"-tpTestArray", @"[\"alpha\", \"beta\"]",
+        @"-tpTestDictionary", @"{ key = val; }",
+        @"-tpTestData", @"<deadbeef>",
+        @"-tpTestDate", @"2026-01-02T03:04:05Z",
+        @"-tpTestAny", @"/raw/path/with/slashes",
+        @"-tpTestFileURL", @"/tmp/xquartz-cli.log",
+        @"--tpTestWebURL=https://www.xquartz.org/cli",
+        @"--",
+        @"-tpTestString", @"ignored-after-sentinel",
+    ];
+
+    NSArray<NSString *> *unconsumed = nil;
+    NSError *error = nil;
+    NSDictionary<NSString *, id> *parsed =
+        [NSUserDefaults parsedTypedDefaultsFromArguments:args
+                                     unconsumedArguments:&unconsumed
+                                                    mode:UDArgumentApplyModeMergeIntoExisting
+                                                   error:&error];
+    XCTAssertNil(error);
+    XCTAssertNotNil(parsed);
+
+    XCTAssertEqualObjects(parsed[@"tpTestString"], @"from-cli");
+    XCTAssertEqualObjects(parsed[@"tpTestInteger"], @(-42));
+    XCTAssertEqualObjects(parsed[@"tpTestUnsignedInteger"], @(18446744073709551600ULL));
+    XCTAssertEqualWithAccuracy([parsed[@"tpTestFloat"] floatValue], 2.25f, 0.0001f);
+    XCTAssertEqualWithAccuracy([parsed[@"tpTestDouble"] doubleValue], 6.5, 0.0001);
+    XCTAssertEqualObjects(parsed[@"enabled"], @YES);
+    XCTAssertEqualObjects(parsed[@"tpTestBool"], @NO);
+    XCTAssertEqualObjects(parsed[@"tpCustomSetterBool"], @YES);
+    XCTAssertEqualObjects(parsed[@"tpTestNumber"], @77);
+    XCTAssertEqualObjects(parsed[@"tpTestArray"], (@[@"alpha", @"beta"]));
+    XCTAssertEqualObjects(parsed[@"tpTestDictionary"], (@{@"key": @"val"}));
+    const uint8_t expectedBytes[] = { 0xde, 0xad, 0xbe, 0xef };
+    XCTAssertEqualObjects(parsed[@"tpTestData"], [NSData dataWithBytes:expectedBytes
+                                                                length:sizeof(expectedBytes)]);
+    XCTAssertTrue([parsed[@"tpTestDate"] isKindOfClass:[NSDate class]]);
+    XCTAssertEqualObjects(parsed[@"tpTestAny"], @"/raw/path/with/slashes");
+    XCTAssertEqualObjects(parsed[@"tpTestFileURL"], [NSURL fileURLWithPath:@"/tmp/xquartz-cli.log"]);
+    XCTAssertEqualObjects(parsed[@"tpTestWebURL"], [NSURL URLWithString:@"https://www.xquartz.org/cli"]);
+
+    NSArray<NSString *> *expectedUnconsumed = @[
+        @":0",
+        @"-listen", @"tcp",
+        @"--",
+        @"-tpTestString", @"ignored-after-sentinel",
+    ];
+    XCTAssertEqualObjects(unconsumed, expectedUnconsumed);
+}
+
+- (void)testParsedTypedDefaultsErrorsAndReadonlyPolicy {
+    NSError *error = nil;
+    XCTAssertNil([NSUserDefaults parsedTypedDefaultsFromArguments:@[@"-tpTestInteger"]
+                                               unconsumedArguments:nil
+                                                              mode:UDArgumentApplyModeMergeIntoExisting
+                                                             error:&error]);
+    XCTAssertEqual(error.domain, UDTypedPropertiesErrorDomain);
+    XCTAssertEqual(error.code, UDTypedPropertiesErrorMissingArgumentValue);
+
+    error = nil;
+    XCTAssertNil(([NSUserDefaults parsedTypedDefaultsFromArguments:@[@"-tpTestInteger", @"not-an-int"]
+                                                 unconsumedArguments:nil
+                                                                mode:UDArgumentApplyModeMergeIntoExisting
+                                                               error:&error]));
+    XCTAssertEqual(error.code, UDTypedPropertiesErrorInvalidArgumentValue);
+
+    error = nil;
+    XCTAssertNil(([NSUserDefaults parsedTypedDefaultsFromArguments:@[@"-tpTestUnsignedInteger", @"-5"]
+                                                 unconsumedArguments:nil
+                                                                mode:UDArgumentApplyModeMergeIntoExisting
+                                                               error:&error]));
+    XCTAssertEqual(error.code, UDTypedPropertiesErrorInvalidArgumentValue);
+
+    error = nil;
+    XCTAssertNil(([NSUserDefaults parsedTypedDefaultsFromArguments:@[@"-tpTestDouble", @"NaN"]
+                                                 unconsumedArguments:nil
+                                                                mode:UDArgumentApplyModeMergeIntoExisting
+                                                               error:&error]));
+    XCTAssertEqual(error.code, UDTypedPropertiesErrorInvalidArgumentValue);
+
+    error = nil;
+    XCTAssertNil(([NSUserDefaults parsedTypedDefaultsFromArguments:@[@"-tpTestArray", @"123"]
+                                                 unconsumedArguments:nil
+                                                                mode:UDArgumentApplyModeMergeIntoExisting
+                                                               error:&error]));
+    XCTAssertEqual(error.code, UDTypedPropertiesErrorInvalidArgumentValue);
+
+    error = nil;
+    XCTAssertNil(([NSUserDefaults parsedTypedDefaultsFromArguments:@[@"-tpTestWebURL", @"not a url"]
+                                                 unconsumedArguments:nil
+                                                                mode:UDArgumentApplyModeMergeIntoExisting
+                                                               error:&error]));
+    XCTAssertEqual(error.code, UDTypedPropertiesErrorInvalidArgumentValue);
+
+    error = nil;
+    XCTAssertNil(([NSUserDefaults parsedTypedDefaultsFromArguments:@[@"-tpReadonlyString", @"cli-ro"]
+                                                 unconsumedArguments:nil
+                                                                mode:UDArgumentApplyModeMergeIntoExisting
+                                                               error:&error]));
+    XCTAssertEqual(error.code, UDTypedPropertiesErrorReadonlyProperty);
+
+    error = nil;
+    NSDictionary<NSString *, id> *allowed =
+        [NSUserDefaults parsedTypedDefaultsFromArguments:@[@"-tpReadonlyString", @"cli-ro"]
+                                     unconsumedArguments:nil
+                                                    mode:UDArgumentApplyModeAllowReadonly
+                                                   error:&error];
+    XCTAssertNil(error);
+    XCTAssertEqualObjects(allowed[@"tpReadonlyString"], @"cli-ro");
+}
+
+- (void)testApplyTypedDefaultsFromArgcArgvAndKVO {
+    NSUserDefaults *appDefaults = [[NSUserDefaults alloc] init];
+    NSDictionary<NSString *, id> *savedArgDomain = [appDefaults volatileDomainForName:NSArgumentDomain];
+
+    @try {
+        [appDefaults registerDefaultsWithBlock:^(NSUserDefaults *defaultDefaults) {
+            defaultDefaults.tpTestString = @"registered";
+            defaultDefaults.tpTestInteger = 10;
+        }];
+
+        NSMutableArray<NSString *> *stringTransitions = [NSMutableArray array];
+        NSMutableArray<NSString *> *intTransitions = [NSMutableArray array];
+        [appDefaults observeKey:@"tpTestString"
+                          block:^(id newValue, id oldValue, NSDictionary<NSKeyValueChangeKey, id> *change) {
+            (void)change;
+            [stringTransitions addObject:[NSString stringWithFormat:@"%@->%@", oldValue, newValue]];
+        }];
+        [appDefaults observeKey:@"tpTestInteger"
+                          block:^(id newValue, id oldValue, NSDictionary<NSKeyValueChangeKey, id> *change) {
+            (void)change;
+            [intTransitions addObject:[NSString stringWithFormat:@"%@->%@", oldValue, newValue]];
+        }];
+
+        const char *argvWithProg[] = {
+            "/Applications/Utilities/XQuartz.app/Contents/MacOS/X11.bin",
+            "-tpTestString", "override-1",
+            "-tpTestInteger", "99",
+            "-tpTestFileURL", "/tmp/xquartz-argdomain.log",
+            "-tpTestWebURL", "https://www.xquartz.org/argdomain",
+            "-unknown", "value",
+        };
+        NSError *error = nil;
+        NSArray<NSString *> *unconsumed =
+            [appDefaults applyTypedDefaultsFromArgc:(int)(sizeof(argvWithProg) / sizeof(argvWithProg[0]))
+                                               argv:argvWithProg
+                                includesProgramName:YES
+                                               mode:UDArgumentApplyModeReplaceExisting
+                                              error:&error];
+        XCTAssertNil(error);
+        XCTAssertEqualObjects(unconsumed, (@[@"-unknown", @"value"]));
+        XCTAssertEqualObjects(appDefaults.tpTestString, @"override-1");
+        XCTAssertEqual(appDefaults.tpTestInteger, 99);
+        XCTAssertEqualObjects(appDefaults.tpTestFileURL, [NSURL fileURLWithPath:@"/tmp/xquartz-argdomain.log"]);
+        XCTAssertEqualObjects(appDefaults.tpTestWebURL, [NSURL URLWithString:@"https://www.xquartz.org/argdomain"]);
+
+        // Merge preserves tpTestInteger=99 while updating tpTestString; includesProgramName:NO parses argv[0].
+        const char *argvSlice[] = { "--tpTestString=override-2", ":1" };
+        unconsumed = [appDefaults applyTypedDefaultsFromArgc:2
+                                                        argv:argvSlice
+                                         includesProgramName:NO
+                                                        mode:UDArgumentApplyModeMergeIntoExisting
+                                                       error:&error];
+        XCTAssertNil(error);
+        XCTAssertEqualObjects(unconsumed, (@[@":1"]));
+        XCTAssertEqualObjects(appDefaults.tpTestString, @"override-2");
+        XCTAssertEqual(appDefaults.tpTestInteger, 99);
+
+        // Replace mode drops previous NSArgumentDomain entries and falls back to NSRegistrationDomain.
+        unconsumed = [appDefaults applyTypedDefaultsFromArguments:@[@"-tpTestString", @"override-3"]
+                                                             mode:UDArgumentApplyModeReplaceExisting
+                                                            error:&error];
+        XCTAssertNil(error);
+        XCTAssertEqualObjects(unconsumed, @[]);
+        XCTAssertEqualObjects(appDefaults.tpTestString, @"override-3");
+        XCTAssertEqual(appDefaults.tpTestInteger, 10);
+
+        XCTAssertEqualObjects(stringTransitions, (@[
+            @"registered->override-1",
+            @"override-1->override-2",
+            @"override-2->override-3",
+        ]));
+        XCTAssertEqualObjects(intTransitions, (@[
+            @"10->99",
+            @"99->10",
+        ]));
+
+        // Invalid parse leaves existing NSArgumentDomain untouched.
+        error = nil;
+        XCTAssertNil(([appDefaults applyTypedDefaultsFromArguments:@[@"-tpTestInteger", @"bad"]
+                                                              mode:UDArgumentApplyModeReplaceExisting
+                                                             error:&error]));
+        XCTAssertNotNil(error);
+        XCTAssertEqualObjects(appDefaults.tpTestString, @"override-3");
+    } @finally {
+        [appDefaults removeAllObserverTokens];
+        if ([appDefaults volatileDomainForName:NSArgumentDomain]) {
+            [appDefaults removeVolatileDomainForName:NSArgumentDomain];
+        }
+        if (savedArgDomain) {
+            [appDefaults setVolatileDomain:savedArgDomain
+                                   forName:NSArgumentDomain];
+        }
+    }
+}
+
 @end

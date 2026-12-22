@@ -36,6 +36,7 @@
 
 #import "X11Application.h"
 #import "X11AccessibilityWindow.h"
+#import "NSUserDefaults+BlockKVO.h"
 #import "NSUserDefaults+XQuartzDefaults.h"
 
 #include "darwin.h"
@@ -584,9 +585,9 @@ window_cycle_hotkey(NSEvent *e, int *request)
                 [self set_front_process:nil];
 
                 /* Get the Spaces preference for SwitchOnActivate */
-                BOOL const workspaces = [NSUserDefaults.dockDefaults boolForKey:@"workspaces"];
-                if (workspaces) {
-                    order_all_windows = [NSUserDefaults.globalDefaults boolForKey:@"AppleSpacesSwitchOnActivate"];
+                NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
+                if (defaults.workspaces) {
+                    order_all_windows = defaults.AppleSpacesSwitchOnActivate;
                 }
 
                 /* A click on the Dock icon also sends a reopen event. applicationShouldHandleReopen:hasVisibleWindows:
@@ -721,52 +722,133 @@ x11_front_window_id(void)
 {
     NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
 
-    XQuartzRootlessDefault = [defaults boolForKey:XQuartzPrefKeyRootless];
-    XQuartzFullscreenMenu = [defaults boolForKey:XQuartzPrefKeyFullscreenMenu];
-    XQuartzFullscreenDisableHotkeys = ![defaults boolForKey:XQuartzPrefKeyFullscreenHotkeys];
+    XQuartzRootlessDefault = defaults.rootless;
+    XQuartzFullscreenMenu = defaults.fullscreen_menu;
+    XQuartzFullscreenDisableHotkeys = !defaults.fullscreen_hotkeys;
 
-    darwinFakeButtons = [defaults boolForKey:XQuartzPrefKeyFakeButtons];
-    XQuartzOptionSendsAlt = [defaults boolForKey:XQuartzPrefKeyOptionSendsAlt];
+    darwinFakeButtons = defaults.enable_fake_buttons;
+    XQuartzOptionSendsAlt = defaults.option_sends_alt;
 
     if (darwinFakeButtons) {
-        NSString * const fake2 = [defaults stringForKey:XQuartzPrefKeyFakeButton2];
+        NSString * const fake2 = defaults.fake_button2;
         if (fake2) {
             darwinFakeMouse2Mask = DarwinParseModifierList(fake2.UTF8String, TRUE);
         }
 
-        NSString * const fake3 = [defaults stringForKey:XQuartzPrefKeyFakeButton3];
+        NSString * const fake3 = defaults.fake_button3;
         if (fake3) {
             darwinFakeMouse3Mask = DarwinParseModifierList(fake3.UTF8String, TRUE);
         }
     }
 
-    NSString * const appKitModifiers = [defaults stringForKey:XQuartzPrefKeyAppKitModifiers];
+    NSString * const appKitModifiers = defaults.appkit_modifiers;
     if (appKitModifiers) {
         darwinAppKitModMask = DarwinParseModifierList(appKitModifiers.UTF8String, TRUE);
     }
 
-    NSString * const windowItemModifiers = [defaults stringForKey:XQuartzPrefKeyWindowItemModifiers];
+    NSString * const windowItemModifiers = defaults.window_item_modifiers;
     if (windowItemModifiers) {
         windowItemModMask = DarwinParseModifierList(windowItemModifiers.UTF8String, FALSE);
     }
 
-    XQuartzEnableKeyEquivalents = [defaults boolForKey:XQuartzPrefKeyKeyEquivs];
+    XQuartzEnableKeyEquivalents = defaults.enable_key_equivalents;
 
-    darwinSyncKeymap = [defaults boolForKey:XQuartzPrefKeySyncKeymap];
+    darwinSyncKeymap = defaults.sync_keymap;
 
     /* OS X 10.8 removed 15-bit backing stores, so depth 15 cannot work.
      * Use the registered default (From Display).
      */
-    if ([defaults integerForKey:XQuartzPrefKeyDepth] == 15) {
-        [defaults removeObjectForKey:XQuartzPrefKeyDepth];
+    if (defaults.depth == 15) {
+        [defaults removeObjectForKey:NSStringFromSelector(@selector(depth))];
     }
 
-    darwinDesiredDepth = [defaults integerForKey:XQuartzPrefKeyDepth];
+    darwinDesiredDepth = defaults.depth;
 
-    noTestExtensions = ![defaults boolForKey:XQuartzPrefKeyTESTExtension];
-    noRenderExtension = ![defaults boolForKey:XQuartzPrefKeyRENDERExtension];
+    noTestExtensions = !defaults.enable_test_extensions;
+    noRenderExtension = !defaults.enable_render_extension;
 
-    XQuartzScrollInDeviceDirection = [defaults boolForKey:XQuartzPrefKeyScrollInDeviceDirection];
+    XQuartzScrollInDeviceDirection = defaults.scroll_in_device_direction;
+}
+
+- (void) observe_defaults
+{
+    NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
+
+    [defaults observeKeyOnMain:NSStringFromSelector(@selector(rootless))
+                         block:^(id newValue, id oldValue, NSDictionary<NSKeyValueChangeKey, id> *change) {
+        XQuartzRootlessDefault = defaults.rootless;
+    }];
+    [defaults observeKeyOnMain:NSStringFromSelector(@selector(fullscreen_menu))
+                         block:^(id newValue, id oldValue, NSDictionary<NSKeyValueChangeKey, id> *change) {
+        XQuartzFullscreenMenu = defaults.fullscreen_menu;
+    }];
+    [defaults observeKeyOnMain:NSStringFromSelector(@selector(fullscreen_hotkeys))
+                         block:^(id newValue, id oldValue, NSDictionary<NSKeyValueChangeKey, id> *change) {
+        XQuartzFullscreenDisableHotkeys = !defaults.fullscreen_hotkeys;
+    }];
+    [defaults observeKeyOnMain:NSStringFromSelector(@selector(enable_fake_buttons))
+                         block:^(id newValue, id oldValue, NSDictionary<NSKeyValueChangeKey, id> *change) {
+        darwinFakeButtons = defaults.enable_fake_buttons;
+        if (darwinFakeButtons) {
+            NSString * const fake2 = defaults.fake_button2;
+            if (fake2) {
+                darwinFakeMouse2Mask = DarwinParseModifierList(fake2.UTF8String, TRUE);
+            }
+
+            NSString * const fake3 = defaults.fake_button3;
+            if (fake3) {
+                darwinFakeMouse3Mask = DarwinParseModifierList(fake3.UTF8String, TRUE);
+            }
+        }
+    }];
+    [defaults observeKeyOnMain:NSStringFromSelector(@selector(fake_button2))
+                         block:^(id newValue, id oldValue, NSDictionary<NSKeyValueChangeKey, id> *change) {
+        NSString * const fake2 = defaults.fake_button2;
+        if (darwinFakeButtons && fake2) {
+            darwinFakeMouse2Mask = DarwinParseModifierList(fake2.UTF8String, TRUE);
+        }
+    }];
+    [defaults observeKeyOnMain:NSStringFromSelector(@selector(fake_button3))
+                         block:^(id newValue, id oldValue, NSDictionary<NSKeyValueChangeKey, id> *change) {
+        NSString * const fake3 = defaults.fake_button3;
+        if (darwinFakeButtons && fake3) {
+            darwinFakeMouse3Mask = DarwinParseModifierList(fake3.UTF8String, TRUE);
+        }
+    }];
+    [defaults observeKeyOnMain:NSStringFromSelector(@selector(option_sends_alt))
+                         block:^(id newValue, id oldValue, NSDictionary<NSKeyValueChangeKey, id> *change) {
+        BOOL const prev = XQuartzOptionSendsAlt;
+        XQuartzOptionSendsAlt = defaults.option_sends_alt;
+        if (prev != XQuartzOptionSendsAlt) {
+            QuartsResyncKeymap(TRUE);
+        }
+    }];
+    [defaults observeKeyOnMain:NSStringFromSelector(@selector(appkit_modifiers))
+                         block:^(id newValue, id oldValue, NSDictionary<NSKeyValueChangeKey, id> *change) {
+        NSString * const appKitModifiers = defaults.appkit_modifiers;
+        if (appKitModifiers) {
+            darwinAppKitModMask = DarwinParseModifierList(appKitModifiers.UTF8String, TRUE);
+        }
+    }];
+    [defaults observeKeyOnMain:NSStringFromSelector(@selector(window_item_modifiers))
+                         block:^(id newValue, id oldValue, NSDictionary<NSKeyValueChangeKey, id> *change) {
+        NSString * const windowItemModifiers = defaults.window_item_modifiers;
+        if (windowItemModifiers) {
+            windowItemModMask = DarwinParseModifierList(windowItemModifiers.UTF8String, FALSE);
+        }
+    }];
+    [defaults observeKeyOnMain:NSStringFromSelector(@selector(enable_key_equivalents))
+                         block:^(id newValue, id oldValue, NSDictionary<NSKeyValueChangeKey, id> *change) {
+        XQuartzEnableKeyEquivalents = defaults.enable_key_equivalents;
+    }];
+    [defaults observeKeyOnMain:NSStringFromSelector(@selector(sync_keymap))
+                         block:^(id newValue, id oldValue, NSDictionary<NSKeyValueChangeKey, id> *change) {
+        darwinSyncKeymap = defaults.sync_keymap;
+    }];
+    [defaults observeKeyOnMain:NSStringFromSelector(@selector(scroll_in_device_direction))
+                         block:^(id newValue, id oldValue, NSDictionary<NSKeyValueChangeKey, id> *change) {
+        XQuartzScrollInDeviceDirection = defaults.scroll_in_device_direction;
+    }];
 }
 
 #pragma mark User attention
@@ -1259,7 +1341,7 @@ X11ApplicationCanEnterRandR(void)
     NSString *title, *msg;
     NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
 
-    if ([defaults boolForKey:XQuartzPrefKeyNoRANDRAlert] ||
+    if (defaults.no_randr_alert ||
         XQuartzShieldingWindowLevel != 0)
         return TRUE;
 
@@ -1282,7 +1364,7 @@ X11ApplicationCanEnterRandR(void)
 
     switch (alert_result) {
     case NSAlertOtherReturn:
-        [defaults setBool:YES forKey:XQuartzPrefKeyNoRANDRAlert];
+        defaults.no_randr_alert = YES;
 
     case NSAlertDefaultReturn:
         return YES;
@@ -1299,7 +1381,7 @@ check_xinitrc(void)
     NSString *msg;
     NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
 
-    if ([defaults boolForKey:XQuartzPrefKeyDoneXinitCheck])
+    if (defaults.done_xinit_check)
         return;
 
     tem = getenv("HOME");
@@ -1333,7 +1415,7 @@ check_xinitrc(void)
     }
 
 done:
-    [defaults setBool:YES forKey:XQuartzPrefKeyDoneXinitCheck];
+    defaults.done_xinit_check = YES;
 }
 
 static inline pthread_t
@@ -1437,6 +1519,8 @@ X11ApplicationMain(int argc, char **argv, char **envp)
 
         /* Tell the server thread that it can proceed */
         QuartzInitServer(argc, argv, envp);
+
+        [X11App observe_defaults];
 
         /* This must be done after QuartzInitServer because it can result in
          * an mieqEnqueue() - <rdar://problem/6300249>

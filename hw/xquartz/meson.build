@@ -42,6 +42,9 @@ endif
 # libxquartz
 srcs_libxquartz = [
     'NSUserDefaults+XQuartzDefaults.m',
+    'TypedDefaults/UDPropertyMetadata.m',
+    'TypedDefaults/NSUserDefaults+TypedProperties.m',
+    'TypedDefaults/NSUserDefaults+BlockKVO.m',
     'X11AccessibilityWindow.m',
     'X11Application.m',
     'X11Controller.m',
@@ -78,7 +81,7 @@ libXquartz = static_library('Xquartz',
     srcs_libxquartz,
     c_args: libxquartz_defs,
     objc_args: libxquartz_defs + ['-fobjc-arc'],
-    include_directories: [inc, '../../pseudoramiX', '../../miext/rootless', top_dir_inc],
+    include_directories: [inc, 'TypedDefaults', '../../pseudoramiX', '../../miext/rootless', top_dir_inc],
     dependencies: [xproto_dep, pixman_dep],
     link_with: [libxserver_pseudoramix, libxserver_miext_rootless],
 )

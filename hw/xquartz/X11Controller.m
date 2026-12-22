@@ -75,7 +75,7 @@ extern char *bundle_id_prefix;
 - (void) awakeFromNib
 {
     NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
-    NSArray *appsMenu = [defaults arrayForKey:XQuartzPrefKeyAppsMenu];
+    NSArray *appsMenu = defaults.apps_menu;
 
     if (appsMenu) {
         int count = appsMenu.count;
@@ -97,7 +97,7 @@ extern char *bundle_id_prefix;
             }
 
             appsMenu = copy;
-            [defaults setObject:appsMenu forKey:XQuartzPrefKeyAppsMenu];
+            defaults.apps_menu = appsMenu;
         }
 
         [self set_apps_menu:appsMenu];
@@ -343,7 +343,7 @@ extern char *bundle_id_prefix;
     int stderr_pipe[2];
 
     NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
-    NSString * const shell = [defaults stringForKey:XQuartzPrefKeyLoginShell];
+    NSString * const shell = defaults.login_shell;
 
     newargv[0] = shell.fileSystemRepresentation;
     newargv[1] = "-c";
@@ -491,7 +491,7 @@ extern char *bundle_id_prefix;
     [self install_apps_menu:table_apps];
 
     NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
-    [defaults setObject:table_apps forKey:XQuartzPrefKeyAppsMenu];
+    defaults.apps_menu = table_apps;
 
     [[apps_table window] orderOut:sender];
 
@@ -674,7 +674,7 @@ extern char *bundle_id_prefix;
     DarwinSendDDXEvent(kXquartzSetRootless, 1, XQuartzRootlessDefault);
 
     NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
-    [defaults setBool:XQuartzRootlessDefault forKey:XQuartzPrefKeyRootless];
+    defaults.rootless = XQuartzRootlessDefault;
 }
 
 - (IBAction) toggle_fullscreen:sender
@@ -691,39 +691,39 @@ extern char *bundle_id_prefix;
 
     if (sender == self.fake_buttons) {
         darwinFakeButtons = !!self.fake_buttons.state;
-        [defaults setBool:darwinFakeButtons forKey:XQuartzPrefKeyFakeButtons];
+        defaults.enable_fake_buttons = darwinFakeButtons;
     } else if (sender == self.enable_keyequivs) {
         XQuartzEnableKeyEquivalents = !!self.enable_keyequivs.state;
-        [defaults setBool:XQuartzEnableKeyEquivalents forKey:XQuartzPrefKeyKeyEquivs];
+        defaults.enable_key_equivalents = XQuartzEnableKeyEquivalents;
     } else if (sender == self.sync_keymap) {
         darwinSyncKeymap = !!self.sync_keymap.state;
-        [defaults setBool:darwinSyncKeymap forKey:XQuartzPrefKeySyncKeymap];
+        defaults.sync_keymap = darwinSyncKeymap;
     } else if (sender == self.enable_fullscreen_menu) {
         XQuartzFullscreenMenu = !!self.enable_fullscreen_menu.state;
-        [defaults setBool:XQuartzFullscreenMenu forKey:XQuartzPrefKeyFullscreenMenu];
+        defaults.fullscreen_menu = XQuartzFullscreenMenu;
     } else if (sender == self.option_sends_alt) {
         BOOL prev_opt_sends_alt = XQuartzOptionSendsAlt;
 
         XQuartzOptionSendsAlt = !!self.option_sends_alt.state;
-        [defaults setBool:XQuartzOptionSendsAlt forKey:XQuartzPrefKeyOptionSendsAlt];
+        defaults.option_sends_alt = XQuartzOptionSendsAlt;
 
         if (prev_opt_sends_alt != XQuartzOptionSendsAlt)
             QuartsResyncKeymap(TRUE);
     } else if (sender == self.click_through) {
-        [defaults setBool:!!self.click_through.state forKey:XQuartzPrefKeyClickThrough];
+        defaults.wm_click_through = !!self.click_through.state;
     } else if (sender == self.focus_follows_mouse) {
-        [defaults setBool:!!self.focus_follows_mouse.state forKey:XQuartzPrefKeyFocusFollowsMouse];
+        defaults.wm_ffm = !!self.focus_follows_mouse.state;
     } else if (sender == self.focus_on_new_window) {
-        [defaults setBool:!!self.focus_on_new_window.state forKey:XQuartzPrefKeyFocusOnNewWindow];
+        defaults.wm_focus_on_new_window = !!self.focus_on_new_window.state;
     } else if (sender == self.enable_auth) {
-        [defaults setBool:!self.enable_auth.state forKey:XQuartzPrefKeyNoAuth];
+        defaults.no_auth = !self.enable_auth.state;
     } else if (sender == self.enable_tcp) {
-        [defaults setBool:!self.enable_tcp.state forKey:XQuartzPrefKeyNoTCP];
+        defaults.nolisten_tcp = !self.enable_tcp.state;
     } else if (sender == self.depth) {
-        [defaults setInteger:self.depth.selectedTag forKey:XQuartzPrefKeyDepth];
+        defaults.depth = self.depth.selectedTag;
     } else if (sender == self.sync_pasteboard) {
         BOOL pbproxy_active = self.sync_pasteboard.intValue;
-        [defaults setBool:pbproxy_active forKey:XQuartzPrefKeySyncPasteboard];
+        defaults.sync_pasteboard = pbproxy_active;
 
         [self.sync_pasteboard_to_clipboard setEnabled:pbproxy_active];
         [self.sync_pasteboard_to_primary setEnabled:pbproxy_active];
@@ -734,18 +734,19 @@ extern char *bundle_id_prefix;
         [self.sync_text1 setTextColor:pbproxy_active ? NSColor.controlTextColor : NSColor.disabledControlTextColor];
         [self.sync_text2 setTextColor:pbproxy_active ? NSColor.controlTextColor : NSColor.disabledControlTextColor];
     } else if (sender == self.sync_pasteboard_to_clipboard) {
-        [defaults setBool:!!self.sync_pasteboard_to_clipboard.state forKey:XQuartzPrefKeySyncPasteboardToClipboard];
+        defaults.sync_pasteboard_to_clipboard = !!self.sync_pasteboard_to_clipboard.state;
     } else if (sender == self.sync_pasteboard_to_primary) {
-        [defaults setBool:!!self.sync_pasteboard_to_primary.state forKey:XQuartzPrefKeySyncPasteboardToPrimary];
+        defaults.sync_pasteboard_to_primary = !!self.sync_pasteboard_to_primary.state;
     } else if (sender == self.sync_clipboard_to_pasteboard) {
-        [defaults setBool:!!self.sync_clipboard_to_pasteboard.state forKey:XQuartzPrefKeySyncClipboardToPasteBoard];
+        defaults.sync_clipboard_to_pasteboard = !!self.sync_clipboard_to_pasteboard.state;
     } else if (sender == self.sync_primary_immediately) {
-        [defaults setBool:!!self.sync_primary_immediately.state forKey:XQuartzPrefKeySyncPrimaryOnSelect];
+        defaults.sync_primary_on_select = !!self.sync_primary_immediately.state;
     } else if (sender == self.scroll_in_device_direction) {
         XQuartzScrollInDeviceDirection = !!self.scroll_in_device_direction.state;
-        [defaults setBool:XQuartzScrollInDeviceDirection forKey:XQuartzPrefKeyScrollInDeviceDirection];
+        defaults.scroll_in_device_direction = XQuartzScrollInDeviceDirection;
     }
 
+    /* Notify external AppleWM clients such as quartz-wm; in-process consumers observe defaults via BlockKVO. */
     DarwinSendDDXEvent(kXquartzReloadPreferences, 0);
 }
 
@@ -753,7 +754,7 @@ extern char *bundle_id_prefix;
 {
     NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
 
-    BOOL pbproxy_active = [defaults boolForKey:XQuartzPrefKeySyncPasteboard];
+    BOOL pbproxy_active = defaults.sync_pasteboard;
 
     [self.scroll_in_device_direction setIntValue:XQuartzScrollInDeviceDirection];
 
@@ -761,25 +762,25 @@ extern char *bundle_id_prefix;
     [self.enable_keyequivs setIntValue:XQuartzEnableKeyEquivalents];
     [self.sync_keymap setIntValue:darwinSyncKeymap];
     [self.option_sends_alt setIntValue:XQuartzOptionSendsAlt];
-    [self.click_through setIntValue:[defaults boolForKey:XQuartzPrefKeyClickThrough]];
-    [self.focus_follows_mouse setIntValue:[defaults boolForKey:XQuartzPrefKeyFocusFollowsMouse]];
-    [self.focus_on_new_window setIntValue:[defaults boolForKey:XQuartzPrefKeyFocusOnNewWindow]];
+    [self.click_through setIntValue:defaults.wm_click_through];
+    [self.focus_follows_mouse setIntValue:defaults.wm_ffm];
+    [self.focus_on_new_window setIntValue:defaults.wm_focus_on_new_window];
 
-    [self.enable_auth setIntValue:![defaults boolForKey:XQuartzPrefKeyNoAuth]];
-    [self.enable_tcp setIntValue:![defaults boolForKey:XQuartzPrefKeyNoTCP]];
+    [self.enable_auth setIntValue:!defaults.no_auth];
+    [self.enable_tcp setIntValue:!defaults.nolisten_tcp];
 
     /* Show From Display if the stored depth is not a valid choice. */
-    NSInteger depthIndex = [self.depth indexOfItemWithTag:[defaults integerForKey:XQuartzPrefKeyDepth]];
+    NSInteger depthIndex = [self.depth indexOfItemWithTag:defaults.depth];
     if (depthIndex == -1) {
         depthIndex = [self.depth indexOfItemWithTag:-1];
     }
     [self.depth selectItemAtIndex:depthIndex];
 
     [self.sync_pasteboard setIntValue:pbproxy_active];
-    [self.sync_pasteboard_to_clipboard setIntValue:[defaults boolForKey:XQuartzPrefKeySyncPasteboardToClipboard]];
-    [self.sync_pasteboard_to_primary setIntValue:[defaults boolForKey:XQuartzPrefKeySyncPasteboardToPrimary]];
-    [self.sync_clipboard_to_pasteboard setIntValue:[defaults boolForKey:XQuartzPrefKeySyncClipboardToPasteBoard]];
-    [self.sync_primary_immediately setIntValue:[defaults boolForKey:XQuartzPrefKeySyncPrimaryOnSelect]];
+    [self.sync_pasteboard_to_clipboard setIntValue:defaults.sync_pasteboard_to_clipboard];
+    [self.sync_pasteboard_to_primary setIntValue:defaults.sync_pasteboard_to_primary];
+    [self.sync_clipboard_to_pasteboard setIntValue:defaults.sync_clipboard_to_pasteboard];
+    [self.sync_primary_immediately setIntValue:defaults.sync_primary_on_select];
 
     [self.sync_pasteboard_to_clipboard setEnabled:pbproxy_active];
     [self.sync_pasteboard_to_primary setEnabled:pbproxy_active];
@@ -858,7 +859,7 @@ extern char *bundle_id_prefix;
 
     NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
 
-    if (self.can_quit || [defaults boolForKey:XQuartzPrefKeyNoQuitAlert]) {
+    if (self.can_quit || defaults.no_quit_alert) {
         return NSTerminateNow;
     }
 

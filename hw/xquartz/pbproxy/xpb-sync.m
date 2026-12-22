@@ -43,6 +43,7 @@
 #import "xpb-requestor.h"
 #import "xpb-owner.h"
 #import "xpb-pasteboard.h"
+#import "NSUserDefaults+BlockKVO.h"
 #import "NSUserDefaults+XQuartzDefaults.h"
 
 /* Maximum size for a single target fetched on paste. */
@@ -156,6 +157,7 @@ shared_pasteboard(void)
     BOOL _managerPaused;
     /* The value of sync_pasteboard_from_untrusted_clients when the session started. */
     BOOL _untrustedRequested;
+    NSMutableArray<UDBlockObserverToken *> *_preferenceTokens;
     NSMutableDictionary<NSNumber *, XPBCapture *> *_captures;
 
     Atom _CLIPBOARD, _PRIMARY, _MANAGER, _TARGETS, _COMPOUND_TEXT;
@@ -307,6 +309,32 @@ shared_pasteboard(void)
     if (_requestorDisplay != _display)
         [_requestorDisplay start];
 
+    NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
+    NSArray<NSString *> * const observedKeys = @[
+        NSStringFromSelector(@selector(sync_pasteboard)),
+        NSStringFromSelector(@selector(sync_primary_on_select)),
+        NSStringFromSelector(@selector(sync_clipboard_to_pasteboard)),
+        NSStringFromSelector(@selector(sync_pasteboard_to_primary)),
+        NSStringFromSelector(@selector(sync_pasteboard_to_clipboard)),
+        NSStringFromSelector(@selector(sync_pasteboard_concealed)),
+        NSStringFromSelector(@selector(sync_pasteboard_from_untrusted_clients)),
+    ];
+    _preferenceTokens = [NSMutableArray arrayWithCapacity:observedKeys.count];
+    for (NSString *key in observedKeys) {
+        UDBlockObserverToken *token = [defaults observeKey:key
+                                                   options:NSKeyValueObservingOptionNew
+                                                  onThread:nil
+                                                     block:^(id newValue,
+                                                             id oldValue,
+                                                             NSDictionary<NSKeyValueChangeKey, id> *change) {
+            XPBSync * const sync = weakSelf;
+            [sync.display perform:^{
+                [sync reloadPreferences];
+            }];
+        }];
+        [_preferenceTokens addObject:token];
+    }
+
     [self reloadPreferences];
     _started = YES;
 
@@ -316,6 +344,11 @@ shared_pasteboard(void)
 
 - (void)stop
 {
+    for (UDBlockObserverToken *token in _preferenceTokens)
+        [token invalidate];
+    [_preferenceTokens removeAllObjects];
+    _preferenceTokens = nil;
+
     for (XPBCapture *capture in _captures.allValues)
         capture.superseded = YES;
     [_captures removeAllObjects];
@@ -347,6 +380,12 @@ shared_pasteboard(void)
     [_display close];
 }
 
+- (void)dealloc
+{
+    for (UDBlockObserverToken *token in _preferenceTokens)
+        [token invalidate];
+}
+
 #pragma mark - Preferences
 
 - (void)reloadPreferences
@@ -355,20 +394,20 @@ shared_pasteboard(void)
     xpb_prefs prefs;
     BOOL wasActive = _started && _prefs.active;
 
-    prefs.active = [defaults boolForKey:XQuartzPrefKeySyncPasteboard];
+    prefs.active = defaults.sync_pasteboard;
 #ifdef STANDALONE_XPBPROXY
     if (xpbproxy_is_standalone)
         prefs.active = YES;
 #endif
-    prefs.primary_on_grab = [defaults boolForKey:XQuartzPrefKeySyncPrimaryOnSelect];
-    prefs.clipboard_to_pasteboard = [defaults boolForKey:XQuartzPrefKeySyncClipboardToPasteBoard];
-    prefs.pasteboard_to_primary = [defaults boolForKey:XQuartzPrefKeySyncPasteboardToPrimary];
-    prefs.pasteboard_to_clipboard = [defaults boolForKey:XQuartzPrefKeySyncPasteboardToClipboard];
-    prefs.allow_concealed = [defaults boolForKey:XQuartzPrefKeySyncPasteboardConcealed];
+    prefs.primary_on_grab = defaults.sync_primary_on_select;
+    prefs.clipboard_to_pasteboard = defaults.sync_clipboard_to_pasteboard;
+    prefs.pasteboard_to_primary = defaults.sync_pasteboard_to_primary;
+    prefs.pasteboard_to_clipboard = defaults.sync_pasteboard_to_clipboard;
+    prefs.allow_concealed = defaults.sync_pasteboard_concealed;
     _prefs = prefs;
 
     /* The untrusted connection is established only at session start, so changing this preference requires reconnecting. */
-    BOOL wantUntrusted = [defaults boolForKey:XQuartzPrefKeySyncPasteboardFromUntrustedClients];
+    BOOL wantUntrusted = defaults.sync_pasteboard_from_untrusted_clients;
     if (!_started)
         _untrustedRequested = wantUntrusted;
     else if (wantUntrusted != _untrustedRequested) {
@@ -414,7 +453,7 @@ shared_pasteboard(void)
     /* Only block new drags when disabled so any drag already in progress can finish cleanly. */
     if (!_started)
         return;
-    if (phase == XPBDragEnter && ![NSUserDefaults.xquartzDefaults boolForKey:XQuartzPrefKeyDragAndDrop])
+    if (phase == XPBDragEnter && !NSUserDefaults.xquartzDefaults.drag_and_drop)
         return;
     [_dnd dragPhase:phase x:x y:y fileURLs:fileURLs];
 }
@@ -440,10 +479,6 @@ shared_pasteboard(void)
 {
     int type = event->type - _wmBase;
 
-    if (type == AppleWMActivationNotify && event->kind == AppleWMReloadPreferences) {
-        [self reloadPreferences];
-        return;
-    }
     if (!_prefs.active)
         return;
 

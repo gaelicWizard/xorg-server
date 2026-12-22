@@ -132,7 +132,7 @@ xprDragFrameCreated(unsigned int window)
 #endif
 
     /* The preference applies to frames created after a change. */
-    if (![NSUserDefaults.xquartzDefaults boolForKey:XQuartzPrefKeyDragAndDrop])
+    if (!NSUserDefaults.xquartzDefaults.drag_and_drop)
         return;
 
     (void)xp_window_set_drag_handler(window, drag_handler, NULL);

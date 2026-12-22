@@ -7,8 +7,12 @@
 //
 
 #import "UDPropertyMetadata.h"
+#import "NSUserDefaults+TypedProperties.h"
 #import <objc/runtime.h>
 #import <ctype.h>
+#import <errno.h>
+#import <math.h>
+#import <stdlib.h>
 #import <string.h>
 
 typedef NS_ENUM(NSInteger, UDPropertyKind) {
@@ -68,6 +72,10 @@ static const struct {
         ? [NSString stringWithFormat:@"%c", toupper((unsigned char)c)]
         : [[key substringToIndex:1] uppercaseString];
     return NSSelectorFromString([NSString stringWithFormat:@"set%@%@:", head, [key substringFromIndex:1]]);
+}
+
+- (BOOL)isBoolean {
+    return (_kind == UDPropertyKindBool);
 }
 
 - (BOOL)parseTypeAttribute:(const char * _Nullable)typeAttr {
@@ -158,14 +166,14 @@ static const struct {
 #pragma mark - Metadata Table
 
 static NSDictionary<NSString *, UDPropertyMetadata *> *sMetadataBySelector = nil;
-static NSSet<NSString *> *sAllKeys = nil;
+static NSDictionary<NSString *, UDPropertyMetadata *> *sMetadataByKey = nil;
 static NSSet<NSString *> *sReadonlyKeys = nil;
 
 + (void)ensureMetadataBuilt {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         NSMutableDictionary<NSString *, UDPropertyMetadata *> *bySelector = [NSMutableDictionary dictionary];
-        NSMutableSet<NSString *> *allKeys = [NSMutableSet set];
+        NSMutableDictionary<NSString *, UDPropertyMetadata *> *byKey = [NSMutableDictionary dictionary];
         NSMutableSet<NSString *> *readonlyKeys = [NSMutableSet set];
 
         // Inspect method lists directly without calling class_getInstanceMethod, which triggers +resolveInstanceMethod:.
@@ -184,10 +192,10 @@ static NSSet<NSString *> *sReadonlyKeys = nil;
         for (unsigned int i = 0; i < count; i++) {
             UDPropertyMetadata *meta = [[self alloc] initWithProperty:props[i]
                                                       existingMethods:existingMethods];
-            if (!meta || [allKeys containsObject:meta.key]) {
+            if (!meta || byKey[meta.key]) {
                 continue;
             }
-            [allKeys addObject:meta.key];
+            byKey[meta.key] = meta;
             if (meta.isReadonly) {
                 [readonlyKeys addObject:meta.key];
             }
@@ -207,7 +215,7 @@ static NSSet<NSString *> *sReadonlyKeys = nil;
         free(props);
 
         sMetadataBySelector = [bySelector copy];
-        sAllKeys = [allKeys copy];
+        sMetadataByKey = [byKey copy];
         sReadonlyKeys = [readonlyKeys copy];
     });
 }
@@ -220,17 +228,170 @@ static NSSet<NSString *> *sReadonlyKeys = nil;
     return sMetadataBySelector[NSStringFromSelector(selector)];
 }
 
-+ (BOOL)hasPropertyForKey:(NSString *)key {
++ (nullable instancetype)metadataForKey:(NSString *)key {
     if (key.length == 0) {
-        return NO;
+        return nil;
     }
     [self ensureMetadataBuilt];
-    return [sAllKeys containsObject:key];
+    return sMetadataByKey[key];
+}
+
++ (BOOL)hasPropertyForKey:(NSString *)key {
+    return ([self metadataForKey:key] != nil);
 }
 
 + (NSSet<NSString *> *)readonlyKeys {
     [self ensureMetadataBuilt];
     return sReadonlyKeys;
+}
+
+#pragma mark - Argument Parsing
+
+static const char * _Nullable UDTrimStrictCString(NSString *rawValue) {
+    const char *cstr = rawValue.UTF8String;
+    if (!cstr || cstr[0] == '\0' || isspace((unsigned char)cstr[0])) {
+        return NULL;
+    }
+    return (strlen(cstr) == [rawValue lengthOfBytesUsingEncoding:NSUTF8StringEncoding]) ? cstr : NULL;
+}
+
+- (nullable id)failInvalidValue:(NSString *)rawValue
+                         detail:(NSString *)detail
+                          error:(NSError * _Nullable * _Nullable)error {
+    if (error) {
+        NSString *desc = [NSString stringWithFormat:@"Invalid value '%@' for typed preference '%@': %@",
+                          rawValue, _key, detail];
+        *error = [NSError errorWithDomain:UDTypedPropertiesErrorDomain
+                                     code:UDTypedPropertiesErrorInvalidArgumentValue
+                                 userInfo:@{ NSLocalizedDescriptionKey: desc }];
+    }
+    return nil;
+}
+
+- (nullable id)parseObjectArgumentString:(NSString *)rawValue
+                                   error:(NSError * _Nullable * _Nullable)error {
+    NSData *data = [rawValue dataUsingEncoding:NSUTF8StringEncoding];
+    id parsed = nil;
+
+    if (data.length > 0) {
+        id jsonObj = [NSJSONSerialization JSONObjectWithData:data
+                                                     options:NSJSONReadingAllowFragments
+                                                       error:nil];
+        if (jsonObj && jsonObj != [NSNull null]) {
+            parsed = jsonObj;
+        } else {
+            parsed = [NSPropertyListSerialization propertyListWithData:data
+                                                               options:NSPropertyListImmutable
+                                                                format:NULL
+                                                                 error:nil];
+        }
+    }
+
+    if (_objectClass == [NSDate class] && ![parsed isKindOfClass:[NSDate class]]) {
+        parsed = [[[NSISO8601DateFormatter alloc] init] dateFromString:rawValue] ?: parsed;
+    }
+
+    if (!parsed) {
+        return (_objectClass == Nil)
+            ? [rawValue copy]
+            : [self failInvalidValue:rawValue
+                              detail:[NSString stringWithFormat:@"Expected %@ value.", NSStringFromClass(_objectClass)]
+                               error:error];
+    }
+
+    if (_objectClass != Nil && ![parsed isKindOfClass:_objectClass]) {
+        return [self failInvalidValue:rawValue
+                               detail:[NSString stringWithFormat:@"Expected %@ but parsed %@.",
+                                       NSStringFromClass(_objectClass), NSStringFromClass([parsed class])]
+                                error:error];
+    }
+    return parsed;
+}
+
+- (nullable id)parseArgumentString:(NSString *)rawValue
+                             error:(NSError * _Nullable * _Nullable)error {
+    switch (_kind) {
+        case UDPropertyKindString:
+            return [rawValue copy];
+
+        case UDPropertyKindBool:
+            if ([rawValue caseInsensitiveCompare:@"YES"] == NSOrderedSame ||
+                [rawValue caseInsensitiveCompare:@"true"] == NSOrderedSame ||
+                [rawValue isEqualToString:@"1"]) {
+                return @YES;
+            }
+            if ([rawValue caseInsensitiveCompare:@"NO"] == NSOrderedSame ||
+                [rawValue caseInsensitiveCompare:@"false"] == NSOrderedSame ||
+                [rawValue isEqualToString:@"0"]) {
+                return @NO;
+            }
+            return [self failInvalidValue:rawValue
+                                   detail:@"Expected YES/NO, true/false, or 1/0."
+                                    error:error];
+
+        case UDPropertyKindInteger:
+        case UDPropertyKindUnsignedInteger: {
+            const char *s = UDTrimStrictCString(rawValue);
+            char *end = NULL;
+            errno = 0;
+            if (_kind == UDPropertyKindInteger) {
+                long long v = s ? strtoll(s, &end, 10) : 0;
+                if (s && end != s && *end == '\0' && errno != ERANGE) {
+                    return @((NSInteger)v);
+                }
+            } else if (s && s[0] != '-') {
+                unsigned long long v = strtoull(s, &end, 10);
+                if (end != s && *end == '\0' && errno != ERANGE) {
+                    return @((NSUInteger)v);
+                }
+            }
+            return [self failInvalidValue:rawValue
+                                   detail:@"Expected a valid 64-bit integer."
+                                    error:error];
+        }
+
+        case UDPropertyKindFloat:
+        case UDPropertyKindDouble: {
+            const char *s = UDTrimStrictCString(rawValue);
+            char *end = NULL;
+            errno = 0;
+            if (s) {
+                if (_kind == UDPropertyKindFloat) {
+                    float f = strtof(s, &end);
+                    if (end != s && *end == '\0' && errno != ERANGE && isfinite(f)) {
+                        return @(f);
+                    }
+                } else {
+                    double d = strtod(s, &end);
+                    if (end != s && *end == '\0' && errno != ERANGE && isfinite(d)) {
+                        return @(d);
+                    }
+                }
+            }
+            return [self failInvalidValue:rawValue
+                                   detail:@"Expected a finite floating-point number."
+                                    error:error];
+        }
+
+        case UDPropertyKindURL: {
+            NSURL *url = nil;
+            if ([rawValue hasPrefix:@"/"] || [rawValue hasPrefix:@"~"]) {
+                url = [NSURL fileURLWithPath:[rawValue stringByExpandingTildeInPath]];
+            } else if (rawValue.length > 0) {
+                NSURL *candidate = [NSURL URLWithString:rawValue];
+                if (candidate.scheme.length > 0) {
+                    url = candidate;
+                }
+            }
+            return url ?: [self failInvalidValue:rawValue
+                                          detail:@"Expected a URL with scheme or an absolute/tilde path."
+                                           error:error];
+        }
+
+        case UDPropertyKindObject:
+            return [self parseObjectArgumentString:rawValue
+                                             error:error];
+    }
 }
 
 #pragma mark - Dynamic Accessor Generation

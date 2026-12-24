@@ -3,3 +3,5 @@
 *.patch
 tags
 UserInterfaceState.xcuserstate
+/test/pyxtest/proto/__pycache__
+/test/pyxtest/__pycache__

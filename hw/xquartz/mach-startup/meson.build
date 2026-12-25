@@ -45,7 +45,7 @@ endif
 x11_bin_libs = [
     libXquartz,
     libXquartzXpr,
-    libxpbproxy,
+    libxpbproxy_core,
     libxserver_fb,
     libxserver,
     libxserver_xkb_stubs,
